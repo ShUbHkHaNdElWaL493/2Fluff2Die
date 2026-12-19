@@ -1,0 +1,111 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # Toolchain extras + SDL3 build dependencies (keep in sync with README.md)
+  LINUX_PACKAGES: >-
+    build-essential git pkg-config
+    libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxfixes-dev
+    libxkbcommon-dev libwayland-dev wayland-protocols libegl-dev libdrm-dev libgbm-dev
+    libudev-dev libdbus-1-dev libasound2-dev libpulse-dev libpipewire-0.3-dev libvulkan-dev
+
+jobs:
+  build-and-test:
+    name: Build & test (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux GCC + sanitizers
+            os: ubuntu-24.04
+            exe: 2Fluff2Die
+          - name: Windows MSVC
+            os: windows-2022
+            exe: 2Fluff2Die.exe
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install CMake and Ninja
+        uses: lukka/get-cmake@latest
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends $LINUX_PACKAGES
+
+      - name: Set up MSVC environment
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Configure
+        run: cmake --preset debug -DF2D_WARNINGS_AS_ERRORS=ON
+
+      - name: Build (includes the module layering check)
+        run: cmake --build --preset debug
+
+      - name: Run tests
+        run: ctest --preset debug --output-on-failure
+
+      - name: Smoke run
+        run: ./build/debug/bin/${{ matrix.exe }}
+
+      - name: Upload logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs-${{ matrix.os }}
+          path: |
+            build/debug/Testing/
+            log/
+          if-no-files-found: ignore
+
+  lint:
+    name: Lint (clang-format, clang-tidy, layering)
+    runs-on: ubuntu-24.04
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install CMake and Ninja
+        uses: lukka/get-cmake@latest
+
+      - name: Install LLVM 18 tools and Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang-format-18 clang-tidy-18 $LINUX_PACKAGES
+
+      - name: Check formatting
+        run: |
+          git ls-files 'include/*.hpp' 'src/*.cpp' 'src/*.hpp' 'tests/*.cpp' 'tests/*.hpp' \
+            | xargs -r clang-format-18 --dry-run --Werror
+
+      - name: Configure (generates compile_commands.json)
+        run: cmake --preset debug
+
+      - name: Check module layering
+        run: cmake --build --preset debug --target f2d_check_layers
+
+      - name: Run clang-tidy
+        run: |
+          run-clang-tidy-18 -p build/debug -quiet -warnings-as-errors='*' \
+            "^${GITHUB_WORKSPACE}/(src|tests)/"

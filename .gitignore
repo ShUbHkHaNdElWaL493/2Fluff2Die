@@ -1,2 +1,7 @@
 .vscode
-build
+build/
+log/
+saves/
+2Fluff2Die
+2Fluff2Die.exe
+compile_commands.json

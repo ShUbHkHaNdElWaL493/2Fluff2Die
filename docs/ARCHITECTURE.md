@@ -1,104 +1,147 @@
 # 2Fluff2Die — Architecture & Production Blueprint
 
-*Conceptual plan for a C++ / BGFX / Docker 2.5D action rogue-like starring Bucky the parrot. Systems, data flow and sequencing only — no code.*
+*Conceptual plan for a C++ / SDL3 (SDL_GPU) / CMake 2.5D action rogue-like starring Bucky the parrot. Systems, data flow and sequencing only — no code.*
 
 ## 0. Guiding Principles
 
-- **Simulation and rendering are separate worlds.** The sim runs at a fixed 60 Hz on plain data. BGFX only ever sees an interpolated snapshot of it.
+- **Simulation and rendering are separate worlds.** The sim runs at a fixed 60 Hz on plain data. The renderer only ever sees an interpolated snapshot of it.
 - **Gameplay lives in data.** Frame data, waves, rooms and difficulty modifiers are files, not hard-coded logic.
 - **Everything is seeded.** One run seed reproduces every room, which makes bugs reproducible and enables daily-seed runs later.
 - **Vertical slice before breadth.** One style, one arena, one duel, one run loop — then multiply.
-- **Docker is the build environment of record, not necessarily the play environment.** GPU passthrough is the most fragile part of the stack (see 1.3), so the pipeline must produce binaries you can also run directly on your host.
+- **Native on every OS; CI on GitHub Actions.** One CMake project builds natively on Linux, Windows and macOS. Every push runs the tests and the linters on Linux and Windows (`.github/workflows/ci.yaml`).
+- **Layers are enforced, not hoped for.** Every system is its own library with declared dependencies, and the build fails on an include that crosses a layer (see Engine structure).
+- **Cross-platform from day one.** Targets: Linux and Windows (primary), macOS (bonus). SDL3's GPU API maps to Vulkan, Direct3D 12 and Metal, so each OS uses its native graphics API.
 
-> Assumptions where your brief left room: the exact identity of the three combat styles, the source of the Rage meter, and Nine Lives as nine cumulative difficulty tiers. Each is flagged where it appears — swap in your own design.
+> GAMEPLAY.md is the source of truth for design (style identities, meters, Rage, Nine Lives, room types). Open assumption: the source of the Rage meter (3.2).
+
+---
+
+## Engine Structure
+
+### Module layering
+
+Each engine system is a folder pair (`include/<module>/`, `src/<module>/`) built as its own static library (`f2d_<module>`, declared with `f2d_add_module` in CMake). A module may include only its own headers and those of the modules it depends on, transitively. The `f2d_check_layers` build step scans every `#include "<module>/..."` and fails the build on a violation.
+
+```
+ logger                       no dependencies
+ core      -> logger          fixed-step clock, PCG32 RNG, handles + pools, event queues, config, GLM
+ platform  -> core            SDL3 window, OS events, input devices -> action map, paths
+ data      -> core            JSON load + validation + hot reload -> ID-indexed tables
+ sim       -> core, data      world, physics, FSMs, combat, director, run    (no SDL, no GPU)
+ render    -> core, platform  SDL_GPU device, sprite batcher, ortho camera; reads RenderSnapshot
+ audio, debug_ui              leaf modules
+ game      -> everything      top-level state stack + main loop (the executable)
+ tests     -> sim, data, ...  headless doctest suite (ctest)
+```
+
+**The sim/render contract:** the simulation fills a plain `RenderSnapshot` (sprite IDs, ground positions, height, facing, flash/tint flags, camera target) at the end of each tick. The renderer reads only that. The whole game logic therefore runs headless: in unit tests, in CI without a GPU, and in fast-forward balance runs.
+
+### World, pools and handles
+
+- Actor counts are small (under ~40), so the world is **fixed-capacity arrays of plain structs**, not a generic ECS or struct-of-arrays. An `Actor` holds its common data plus optional component blocks (combat, AI, pickup) with presence flags.
+- Actors are referenced by **generational handles** (slot index + generation). Despawning bumps the generation, so a stale handle (e.g. a target that died) safely resolves to nothing instead of a reused slot.
+- **Systems are free functions over `World&`**, called in the fixed order of the tick (1.5). No system registry or virtual update calls.
+
+### Events
+
+One **typed queue per event type** (HitConfirmed, DamageTaken, PerfectParry, TriggerFired, SpawnRequested, PlaySound, ...). Systems push during the tick; consumers drain them at fixed points in the tick order; all queues are cleared at the end of the tick. No observer callbacks: who reacts, and in what order, is visible in one place and is deterministic.
+
+### Determinism
+
+- All gameplay randomness comes from our own **PCG32** with our own range/float helpers. `std::uniform_int_distribution` and friends give different results on libstdc++, libc++ and MSVC, so the same seed would build different runs on different OSes.
+- Seeds derive hierarchically (run → district → room → wave) so one subsystem's draws never shift another's.
+- **Guarantee:** the same seed produces the same rooms, waves, loot and market stock on every OS. **Not guaranteed:** bit-identical physics across compilers (floating point), so input-replay files are per-build debugging aids, not cross-platform features. Moving the sim to fixed-point would be the price of that; not worth it now.
+
+### Game state stack
+
+```
+ Boot -> MainMenu -> Hub (The Roost) <-> Run
+                                        |- room mode: Standard Arena | Mini-boss | Syndicate Duel
+                                        |             Black Market | Healing Roost
+ Pause / Settings: overlay states pushed on top (the sim below is frozen)
+```
+
+States are pushed/popped only at the end of a frame (step 8 of 1.5). Each state owns which systems tick and what is drawn.
 
 ---
 
 ## Phase 1 — Environment and Engine Architecture
 
-### 1.1 Container strategy
+### 1.1 Host setup
 
-One multi-stage Dockerfile with three targets:
+Everything builds and runs directly on the host. Dependencies come from FetchContent (1.2), so the host only needs a toolchain (exact commands in `README.md`):
 
-- **dev** — full toolchain (compiler, CMake, Ninja, ccache, debugger, sanitizers, shader/texture tools). Source is bind-mounted so edits on the host rebuild inside the container. Pairs well with a Dev Containers workflow.
-- **ci** — same toolchain, headless. Runs tests and smoke runs using BGFX’s Noop renderer (no GPU needed).
-- **runtime** — slim image: game binary, cooked assets, and only the GPU user-space libraries needed to run.
+| OS | Toolchain | Notes |
+| --- | --- | --- |
+| Linux (Ubuntu/Debian) | GCC or Clang, CMake ≥ 3.24, Ninja | Plus SDL3's build dependencies: X11/Wayland, audio, udev and Vulkan dev packages |
+| Windows 10/11 | Visual Studio 2022 (C++ workload: MSVC, CMake, Ninja) | Build from an "x64 Native Tools" prompt or VS’s CMake integration |
+| macOS | Xcode Command Line Tools, CMake, Ninja | Supported target, not yet covered by CI |
 
-Pin the base image (Ubuntu LTS or Debian stable) by digest so a rebuild next year gives the same toolchain.
+**CI** (GitHub Actions, `ci.yaml`): a build-and-test job on Ubuntu (GCC, sanitizers on) and Windows (MSVC), plus a lint job (clang-format, clang-tidy, layer check).
 
 ### 1.2 Dependency management
 
 | Need | Choice | Why |
 | --- | --- | --- |
-| Graphics | bgfx + bx + bimg (and the shaderc / texturec / geometryc tools) via a CMake wrapper such as bgfx.cmake, vendored as a git submodule at a pinned commit | These three libraries and the shader compiler must be version-matched; the shader binary format must match the runtime |
-| Window, input, gamepad | SDL (2 or 3) | BGFX does not create windows — you hand it a native window handle before init |
+| Window, input, gamepad, graphics | SDL3 (with its SDL_GPU API), fetched by CMake at a pinned release tag | One library for windowing, input and a modern GPU API: Vulkan (Linux/Windows), Direct3D 12 (Windows), Metal (macOS) |
+| Shader compilation | SDL_shadercross (HLSL → SPIR-V / DXIL / MSL), run offline at build time | SDL_GPU consumes a different shader format per backend; author once in HLSL |
 | Math | GLM | Header-only, familiar |
-| Data files | A JSON library for authoring formats | Cooked into binary at build time |
+| Data files | nlohmann/json | Loaded and validated at runtime, hot-reloaded in dev builds; a binary cook step is added only if load times ever matter |
 | Audio | miniaudio or SoLoud | Small, easy to integrate |
-| Debug UI | Dear ImGui (BGFX has an integration) | Frame-data viewer, spawn debugger, modifier inspector |
-| Tests | doctest or Catch2 | Headless unit tests |
+| Debug UI | Dear ImGui (official SDL3 platform + SDL_GPU renderer backends) | Frame-data viewer, spawn debugger, modifier inspector |
+| Tests | doctest (via ctest) | Headless unit tests of every module below `render` |
 
-Policy: **one source of truth per dependency.** Submodules for the BGFX family (version-locked), a manifest-based package manager (vcpkg or Conan) with a pinned baseline for everything else. Do not mix systems for the same library.
+Policy: **one source of truth per dependency.** CMake FetchContent at pinned tags (SDL3, GLM, and later the rest), so Linux, Windows and macOS build from identical sources with no system packages. Do not mix systems for the same library.
 
-Caching: build the dependency layer *before* copying your source into the image, so changing game code never rebuilds BGFX.
+### 1.3 Graphics backends
 
-### 1.3 Hardware-accelerated rendering in the container
+Backend policy: let SDL_GPU pick the native backend (Vulkan on Linux, Direct3D 12 or Vulkan on Windows, Metal on macOS). CI uses lavapipe for smoke runs and screenshot tests.
 
-| Host | Approach | Caveat |
-| --- | --- | --- |
-| Linux + Intel/AMD | Pass the /dev/dri device, add the container user to the video and render groups, ship Mesa in the image, share the X11 (or Wayland) socket and display variable | Easiest path; start here if you can |
-| Linux + NVIDIA | NVIDIA Container Toolkit; explicitly request the graphics and display capabilities (the default is compute-only) and make sure the Vulkan ICD config is visible | Forgetting the graphics capability is the classic failure |
-| Windows 11 + WSL2 | WSLg exposes the GPU through /dev/dxg with Mesa’s D3D12 layer | OpenGL works well; prefer BGFX’s OpenGL backend here |
-| macOS | Docker runs a Linux VM with no Metal passthrough | Container = compile and test only; run the built game natively or use software rendering |
-
-Backend policy: prefer Vulkan on Linux, fall back to OpenGL, use Noop in CI. Use Mesa software renderers (llvmpipe/lavapipe) for CI screenshot tests.
-
-**Verification gate (end of Phase 1):** a smoke test that opens a window, clears the screen, and logs the renderer type, GPU name and frame time. If the log says llvmpipe on your dev machine, you have silent software fallback and passthrough is misconfigured. Log this line on every startup forever.
+**Verification gate (end of Phase 1):** a smoke test that opens a window, clears the screen, and logs the GPU backend (SDL_GetGPUDeviceDriver), GPU name and frame time. If the log says llvmpipe/lavapipe on your dev machine, you have silent software fallback: the GPU driver (or its Vulkan ICD) is missing or misconfigured. Log this line on every startup forever.
 
 ### 1.4 Build pipeline
 
 ```
- source + assets (bind mount)
+ source + assets
           |
           v
- [CMake configure: presets debug / release / ci]
+ [CMake configure: presets debug / release]
           |
     +-----+------------------------+
     v                              v
- [Compile C++ (Ninja, ccache)]   [Asset cook]
-    |                             - shaderc: per-backend shader binaries
-    |                             - texturec: compressed textures, atlases
-    |                             - sprite sheets + frame data -> packed tables
-    |                             - JSON data -> validated, ID-linked tables
+ [Layer check] -> [Compile C++]  [Asset steps]
+    |                             - shadercross: HLSL -> SPIR-V/DXIL/MSL
+    |                             - sprite sheets -> atlases
+    |                             - JSON data copied as-is (no cook)
     v                              v
- [Link game + tools] ---------> [Stage: bin/ + cooked/]
+ [Link game + tools] ---------> [Stage: bin/ + shaders/ + data/]
           |
           v
- [Unit tests, headless, Noop renderer] --fail--> STOP
+ [ctest: unit tests + validate_data] --fail--> STOP
           |
           v
  [Smoke run: boot, load room, 600 frames, exit 0] --fail--> STOP
           |
           v
- [Package: runtime image, or archive of binary + cooked/]
+ [Package: per-OS archive of binary + shaders/ + data/]
 ```
 
 Pipeline rules:
 
-- **Validate data at cook time, not run time.** A malformed move record should fail the build, not crash a playtest.
-- **Hot reload in dev:** watch the cooked folder and reload shaders and frame data without restarting.
+- **Validate data in the build, not only in a playtest.** The `validate_data` test loads every JSON file through the same validator the game uses, so a malformed move record fails CI. At runtime the validator reports errors through the logger with file and field.
+- **Hot reload in dev:** watch the data and shader folders and reload frame data, waves and shaders without restarting.
 - **Debug preset** enables AddressSanitizer and UBSan; **release preset** enables LTO.
-- Save files and logs go to a bind-mounted volume so they survive container exit.
+- Saves (and release-build logs) go to the per-user folder from `SDL_GetPrefPath`; dev builds log to `./log`.
 
 ### 1.5 Core game loop
 
 ```
  INIT
-  |- parse config, mount save volume
-  |- create window (SDL); pass native handle to BGFX
-  |- bgfx init (renderer type, resolution, vsync); create views
-  |- load cooked shaders, atlases, frame data
-  |- build World: fixed pools, system registry, seed RNG
+  |- init logger + crash handlers; parse config; resolve paths (SDL_GetPrefPath)
+  |- create window (SDL3); create SDL_GPU device; claim window
+  |- set swapchain params (present mode / vsync); create pipelines
+  |- load compiled shaders, atlases, JSON data tables (validated)
+  |- build World: fixed pools, event queues, seed PCG32
   |- enter Boot -> Main Menu state
   v
  +------------------------- FRAME LOOP --------------------------+
@@ -111,24 +154,25 @@ Pipeline rules:
  |     a. Intent        buffered input / AI -> intents             |
  |     b. State FSMs    advance character states (frame counters)  |
  |     c. Ground physics  X/Z movement, collision, resolution      |
- |     d. Altitude      Y visual jump channel (no collision)       |
+ |     d. Altitude      Y jump curve + height band (no collision)  |
  |     e. Combat        overlap, resolve, hit-stop, meters         |
  |     f. Director      triggers, spawns, room flow                |
- |     g. Event flush   audio, VFX, UI, save requests              |
- |     h. snapshot      keep previous + current; accumulator -= STEP|
+ |     g. Event drain   meters, audio, VFX, UI, save requests      |
+ |     h. Snapshot      fill RenderSnapshot; keep previous+current |
+ |                      clear event queues; accumulator -= STEP    |
  |                                                                 |
  | 5 alpha = accumulator / STEP                                    |
  | 6 INTERPOLATE  render pose = lerp(previous, current, alpha)     |
- | 7 RENDER   camera -> view/projection -> sort sprites by ground Z|
- |            -> submit batches -> UI/debug view -> bgfx frame     |
+ | 7 RENDER   ortho camera -> sort sprites by ground Z -> batches  |
+ |            -> UI/debug (ImGui) -> submit command buffer         |
  | 8 END      frame stats, hot-reload check, pending state change  |
  +-----------------------------------------------------------------+
   |
   v
- SHUTDOWN: flush save, release BGFX resources (reverse order), close window
+ SHUTDOWN: flush save, release GPU resources (reverse order), destroy device, close window
 ```
 
-Notes: the order of systems inside step 4 is a contract — write it down and never reorder casually. BGFX hands work to its own render thread when you call frame, so keep all BGFX calls on the game thread and never touch BGFX resources from simulation code.
+Notes: the order of systems inside step 4 is a contract — write it down and never reorder casually. Keep all SDL_GPU calls (command buffers, uploads, swapchain acquire/submit) on the main thread, and never touch GPU resources from simulation code.
 
 ---
 
@@ -139,17 +183,17 @@ Notes: the order of systems inside step 4 is a contract — write it down and ne
 | Channel | Owner | Who may read it |
 | --- | --- | --- |
 | **Ground (X, Z)** — position, velocity | Ground Physics | Collision, AI, hit detection, spawning, camera framing, presentation |
-| **Altitude (Y)** — visual height only | Altitude Visual system | **Presentation only** (sprite offset, shadow size) |
+| **Altitude (Y)** — continuous height + coarse **height band** (Ground, LowAir, HighAir) | Altitude system, driven by the FSM | Y: **presentation only** (sprite offset, shadow size). Band: hit filtering and FSM rules |
 | **Presentation** — screen position, depth sort | Renderer | Nothing else |
 
 Hard rules that enforce the decoupling:
 
 1. Collision shapes live on the ground plane: circles or capsules for push-boxes, boxes for hit/hurt-boxes. Instead of a 3D volume, each box has a **Z-thickness** (lane tolerance) so attacks hit enemies standing in roughly the same lane.
-2. Ground Physics never reads Y. Ever.
-3. Jump gameplay effects (dodging low attacks, landing lag, air attacks) are expressed as **state tags** set by the FSM — for example, Airborne — not by comparing heights.
+2. Ground Physics never reads Y or the band. Ever.
+3. Air gameplay uses the **height band**, never raw Y comparisons. Each hitbox lists the bands it can hit (a sweep hits Ground; an anti-air hits LowAir + HighAir; a dive-bomb comes from HighAir and hits Ground). Each hurtbox takes its owner’s current band. This covers jumps, launchers and juggles, Pip’s mid-air stalls, Gideon’s dive-bombs and Nyx’s ceiling drops without any 3D collision.
 4. A jump is a **timeline**: the FSM starts it, a curve driven by authored apex height and duration produces Y, and ending it emits a Landed event that the FSM consumes. Horizontal velocity is untouched unless you author an air-control scalar.
 
-Why this matters: it removes an entire class of 3D collision edge cases, keeps Duel logic deterministic, and lets artists retune jump feel without touching combat.
+Why this matters: it removes an entire class of 3D collision edge cases and lets artists retune jump height and feel without touching combat. Only the band thresholds matter to gameplay.
 
 ### 2.2 Controller flow
 
@@ -162,8 +206,8 @@ Why this matters: it removes an entire class of 3D collision edge cases, keeps D
    |        -> resolve: slide along arena bounds, push actors apart
    |        -> commit (x, z)
    |
-   +--> ALTITUDE: jump pressed and grounded tag? -> start timeline
-   |        -> y(t) from curve -> on completion: y = 0, emit Landed
+   +--> ALTITUDE: jump pressed and band == Ground? -> start timeline
+   |        -> y(t) from curve -> band = threshold(y) -> on completion: y = 0, emit Landed
    v
  PRESENTATION
    screen_x = f(x)      screen_y = g(z) + h(y)      sort_depth = z
@@ -178,7 +222,7 @@ Implementation notes (conceptual):
 - Arena bounds are a short list of convex polygons or boxes; the sweep along X is natural because arenas are horizontal.
 - Actor counts are small (under about 40), so a simple sort-and-sweep or even brute force is acceptable early. Do not over-engineer broadphase.
 - **Depth sort uses ground Z only.** A jumping Bucky must never swap draw order with an enemy beside him.
-- Camera: fixed-angle perspective (or orthographic with tilt) looking at billboarded sprites standing in a 3D-looking world.
+- Camera: **orthographic**, with ground Z mapped to screen Y and parallax background layers. Same 2.5D look as perspective billboards, without projection or sprite-scaling problems.
 
 ### 2.3 Memory-efficient wave spawning in horizontal arenas
 
@@ -193,7 +237,7 @@ Implementation notes (conceptual):
 **Memory strategy:**
 
 1. **Fixed-capacity pools** allocated at boot for actors, projectiles, VFX and hitboxes, sized from a concurrency budget (for example, 32 live actors). No heap allocation inside the loop: spawn means take a free slot, despawn means return it.
-2. **Hot data in struct-of-arrays layout** (positions, velocities, state IDs) for cache-friendly iteration.
+2. **Plain structs, generational handles** (see Engine structure). At these counts struct-of-arrays layout buys nothing measurable.
 3. **Archetypes are shared, immutable data.** An enemy instance stores only mutable deltas: HP, state, frame counter, target.
 4. **One cursor through the X-sorted encounter list.** Checking the next trigger is O(1) per tick. Non-X triggers (props) register in a small table keyed by prop ID and fire through events.
 5. **Deferred spawn queue.** Waves enqueue spawn tickets (archetype, spawn point, delay). A per-tick spawn cap and a live-actor cap smooth spikes; overflow waits. This is also your reinforcement-pressure tuning knob.
@@ -230,8 +274,8 @@ Implementation notes (conceptual):
 Three layers evaluated every step, highest priority first:
 
 1. **Override layer** — Hit reactions, Knockdown, Rage of the Birbs, cinematic holds.
-2. **Style layer** — the active style’s sub-FSM (Brawling, Weaving, or Assassination).
-3. **Locomotion layer** — Idle, Walk, Run, Jump (visual only), Dash.
+2. **Style layer** — the active style’s sub-FSM: Brawling (Gideon), Weaving (Pip), or Assassination (Nyx).
+3. **Locomotion layer** — Idle, Walk, Run, Jump (sets the height band), Dash.
 
 ```
  [Neutral / Locomotion] --attack input--> [Style sub-FSM]
@@ -247,21 +291,21 @@ Three layers evaluated every step, highest priority first:
 
 Every attack state is a **frame-counted move** with Startup, Active and Recovery phases plus cancel windows.
 
-**Proposed style identities (adjust to your design):**
+**Style identities (GAMEPLAY.md is the source of truth):**
 
-- **Brawling** — close range, heavy hits, long hit-stop, hyper-armor on select finishers.
-- **Weaving** — evasive and mobile; dodge-cancels, feints, and counter-timing.
-- **Assassination** — positional; big bonus damage from behind, on unaware or staggered targets; short, lethal strings.
+- **Brawling (Gideon)** — slow, heavy, posture-breaking strikes; long hit-stop; hyper-armor on select moves. Built-in **rally**: a portion of recently lost HP is shown as recoverable and is regained by hitting back aggressively before it drains.
+- **Weaving (Pip)** — relentless kinetic momentum: multi-dashes, rush-down, rapid combo strings. Rewards uninterrupted aggression and perfect evasion.
+- **Assassination (Nyx)** — high-skill and reactive: normal attacks deal minimal damage; **perfect parries** and **precision counters** (striking during an enemy’s wind-up) deal the real damage.
 
 ### 3.2 Style-specific meters
 
-| Style | Fills from | Decays | Payoff |
+| Style | Fills from | Penalty / decay | Payoff |
 | --- | --- | --- | --- |
-| Brawling | Damage dealt, hits absorbed by armor, combo length | Slowly after a grace period out of combat | Armor budget grows; finisher unlocks |
-| Weaving | Perfect dodges (evade inside the window before a hit), dodge-cancelled attacks, sustained movement | Quickly if stationary | Wider dodge window; extra cancel options |
-| Assassination | Backstabs, finishers, hits on staggered targets | Slowly | Critical-strike multiplier |
+| Brawling | Raw damage **dealt and taken** (the masochistic loop), hits absorbed by armor | Slow decay after a grace period out of combat | Rally recovery; armor budget grows |
+| Weaving | Length of the current **no-hit combo string** (gain scales with chain length) | **Taking a hit severely cuts the meter**; decays if the chain lapses | Faster chains; extra dash/cancel options |
+| Assassination | **Perfect parries** and **counters during enemy wind-up** (large instant spikes); normal hits give almost nothing | Slow decay | Counter damage multiplier |
 
-Rules: meters change **only in response to events** (HitConfirmed, Dodged, Backstab, ArmorAbsorbed), never from inside animation code. Style swapping preserves each meter. Values are clamped, and decay begins only after a grace timer.
+Rules: meters change **only in response to events** (HitConfirmed, DamageTaken, ComboExtended, ComboBroken, PerfectParry, WindupCounter, ArmorAbsorbed, RallyRecovered), never from inside animation code. Style swapping preserves each meter. Values are clamped, and decay begins only after a grace timer.
 
 **Rage of the Birbs meter — two options:**
 
@@ -270,9 +314,9 @@ Rules: meters change **only in response to events** (HitConfirmed, Dodged, Backs
 
 ### 3.3 Frame data
 
-**Move record fields:** move ID; owning style; input trigger; Startup / Active / Recovery frame counts; hitbox sets per active frame (shape on the ground plane, offset, Z-thickness); damage; hitstun and blockstun; knockback vector; hit-stop frames (attacker and defender separately); cancel table (from-state or input, frame range, to-state); hyper-armor frame range and armor budget; invulnerability frames; meter gains; properties (launcher, unblockable, wall-bounce, and so on).
+**Move record fields:** move ID; owning style; input trigger; Startup / Active / Recovery frame counts; hitbox sets per active frame (shape on the ground plane, offset, Z-thickness, height bands it hits); damage; hitstun and blockstun; knockback vector; hit-stop frames (attacker and defender separately); cancel table (from-state or input, frame range, to-state); hyper-armor frame range and armor budget; invulnerability frames; meter gains; properties (launcher, unblockable, wall-bounce, and so on).
 
-**Pipeline:** authored data → cook-time validator (active frames fit inside total length, referenced IDs exist, no overlapping cancels) → packed flat tables indexed by move ID → runtime reads by (move ID, frame index). **No text parsing at runtime.** Advantage on hit/block is computed at cook time and shown in the debug UI.
+**Pipeline:** authored JSON → validator (active frames fit inside total length, referenced IDs exist, no overlapping cancels) → flat tables indexed by move ID, built once at load → the sim reads by (move ID, frame index). Parsing happens only at load and hot reload, never inside the tick. The same validator runs in the `validate_data` test. Advantage on hit/block is computed at load and shown in the debug UI.
 
 Tooling to build early: a hitbox/hurtbox overlay, a frame counter, a pause-and-frame-step mode, and hot reload of frame tables. Frame data is the biggest tuning time sink in the project; these tools pay for themselves immediately.
 
@@ -292,7 +336,7 @@ Additional rules: an input buffer of roughly 6 frames, and cancel windows that a
 
 **Hit-stop:** each entity has a frozen-frame counter. While above zero, that entity’s move frame counter, animation and velocity pause — but the simulation and input buffering keep running. Duration comes from move data and may differ for attacker and defender; scale it up for finishers and last hits of a combo. Hit-stop must **not consume active frames**. Reserve *global* hit-stop for Rage activation and boss phase breaks.
 
-**Hyper-armor:** frame ranges during which the attacker cannot be interrupted into hitstun. Rules: it absorbs up to N hits or X damage (the armor budget) before breaking; incoming damage is reduced, not erased; grabs and unblockables ignore it; it flashes visibly; absorbed hits feed the Brawling meter. Armor and invulnerability are **separate flags** — never conflate them.
+**Hyper-armor:** frame ranges during which the attacker cannot be interrupted into hitstun. Rules: it absorbs up to N hits or X damage (the armor budget) before breaking; incoming damage is reduced, not erased; grabs and unblockables ignore it; it flashes visibly; absorbed hits feed the Brawling meter and its rally. Armor and invulnerability are **separate flags** — never conflate them.
 
 ### 3.5 Syndicate Duel arenas (enclosed 1v1)
 
@@ -314,7 +358,7 @@ Fixed camera, closed bounds, no regular spawns — only boss-created hazards. Tu
 
 ### 3.6 Rage of the Birbs
 
-An override-layer state with three parts: **Entry** (global hit-stop flash, brief invulnerability), **Active** (timer-driven; damage and speed multipliers; a replacement moveset; armor on all attacks; style meters frozen), and **Exit** (cooldown; meters partly reset). In Duels, apply a reduced boss-damage multiplier or shorter duration so it cannot trivialize a fight — tuned through the same modifier system as Nine Lives (Phase 4).
+An override-layer state with three parts: **Entry** (global hit-stop flash, brief invulnerability), **Active** (timer-driven; a unified replacement moveset regardless of base style; massive damage reduction; hyper-armor on all attacks; screen-clearing super abilities; style meters frozen), and **Exit** (cooldown; meters partly reset). In Duels, apply a reduced boss-damage multiplier or shorter duration so it cannot trivialize a fight — tuned through the same modifier system as Nine Lives (Phase 4).
 
 ---
 
@@ -333,6 +377,7 @@ A **run** is an ordered series of districts (one per feline gang). Each district
         final layer .......... Syndicate Duel (forced)
         layer before Duel .... Black Market offered (guaranteed once per district)
         no two Black Markets in a row; minimum Standards between Duels
+        Mini-boss and Healing Roost: weighted, at most one each per district layer
    -> assign reward previews and difficulty tags to each node
    -> VALIDATE: every node reachable, all rules satisfied
         fail -> reroll using the next sub-seed (never patch by hand)
@@ -344,6 +389,10 @@ A **run** is an ordered series of districts (one per feline gang). Each district
 - *Standard Arena* — pick an authored arena template by district, difficulty tag and tags; fill encounters with waves from a difficulty-point budget (Phase 2.3).
 - *Syndicate Duel* — select the district’s boss ID and its duel arena template; load boss frame data.
 - *Black Market* — roll stock from the market table using the room seed, so re-entering never rerolls.
+- *Mini-boss* — a Standard Arena template with one elite feline (archetype + elite modifier overlay) as the main encounter; drops Neckbands.
+- *Healing Roost* — no hostiles; restore a share of HP.
+
+Room types are **data**, not an enum in code: each type names its room mode, weight, placement rules and reward table, so new types need no engine change.
 
 ### 4.2 Routing markers and room transitions
 
@@ -369,6 +418,8 @@ Each room type is a **room mode** — an interchangeable implementation over the
 | Standard Arena | Scrolling with fight locks | Director, wave spawning, drops | Final encounter cleared |
 | Syndicate Duel | Fixed, enclosed | Boss FSM, full frame-data combat, phase logic | Boss defeated |
 | Black Market | Static | Shop UI, Scraps spending; no hostiles | Player leaves |
+| Mini-boss | Scrolling with a fight lock | Director with one elite encounter | Elite defeated |
+| Healing Roost | Static | Heal interaction; no hostiles | Player leaves |
 
 Transition rules: modes swap **only** during a transition; **RunState is the sole carrier** between rooms (HP, Scraps, upgrades, style and Rage meters); all room-local state (triggers, live enemies, pools) is discarded. Preload the next room’s assets while the player is in Exit Select so the fade is short.
 
@@ -376,7 +427,7 @@ Transition rules: modes swap **only** during a transition; **RunState is the sol
 
 | Store | Lifetime | Contents |
 | --- | --- | --- |
-| **MetaProfile** | Permanent, saved to disk | Schema version; **Cat Neckband** balance; unlock flags and upgrade levels bought with Neckbands; highest Nine Lives tier cleared and currently selected tier; lifetime stats; settings and input bindings |
+| **MetaProfile** | Permanent, saved to disk | Schema version; **Cat Neckband** balance; unlock flags and upgrade levels bought with Neckbands; Nine Lives unlocked flag, last selected modifier ranks and best Heat cleared; lifetime stats; settings and input bindings |
 | **RunState** | Session only (memory; optional suspend-save) | Run seed and RNG state; district graph and current node; HP; **Scraps**; run upgrades collected; style and Rage meters; active modifier list |
 
 **Ledger pattern:** during a run, Neckband-eligible events (Duel victories, milestones) are appended to a run ledger — they do not touch the profile directly. At run end (death or victory), the ledger is summarized, Nine Lives reward multipliers are applied, and the result is committed to MetaProfile in **one atomic operation**, guarded by a run-ID token so a crash-and-reload cannot award it twice. **Scraps never enter the profile**; they are zeroed when a new run starts and vanish at run end.
@@ -395,18 +446,18 @@ Transition rules: modes swap **only** during a transition; **RunState is the sol
 - Checksum on load; on failure, fall back to the backup copy.
 - **Atomic writes:** write to a temporary file, flush, then rename over the real save; keep one previous copy.
 - Save triggers: run end, any Neckband purchase, settings change, clean quit.
-- **Docker:** the save directory must be a bind-mounted or named volume. Otherwise the player’s permanent progress disappears with the container.
+- **Location:** `SDL_GetPrefPath` (the per-user data folder on each OS).
 - Optional run-suspend save stores RunState plus RNG state and is deleted on load, which discourages save-scumming (a design choice — decide it early).
 
 ### 4.4 The Nine Lives difficulty system
 
-Interpretation used here: **nine cumulative post-game tiers**; clearing tier N unlocks N+1, and the player picks a tier at run start. Higher tiers also raise the Neckband reward multiplier.
+Per GAMEPLAY.md: unlocked by defeating the final syndicate boss for the first time. Before a run the player picks **à-la-carte modifiers** from **nine categories (the nine lives)**, for example cat attack speed, elite feline variants, limited healing. Each category has a few ranks, and each rank adds **Heat**. Total Heat sets the reward multiplier, unlocks higher-tier rewards, and gates the true endings.
 
-**Modifier record:** ID; target (a stat or system key); operation (add, percent-add, multiply, override, clamp); value; scope (global, Arena, Duel, Market, or a specific archetype); stacking rule; priority; required tier; reward-multiplier contribution.
+**Modifier record:** ID; target (a stat or system key); operation (add, percent-add, multiply, override, clamp); value; scope (global, Arena, Duel, Market, or a specific archetype); stacking rule; priority; owning category and rank; Heat value.
 
 ```
- chosen tier N (+ optional player mutators)
-   -> gather modifier sets for tiers 1..N (cumulative)
+ chosen ranks per category (total Heat)
+   -> gather the modifier records of every chosen rank
    -> validate: conflicts, hard caps, minimum-frame guardrails
    -> apply in fixed order per target:
         1. flat adds
@@ -422,13 +473,24 @@ What modifiers can touch:
 
 - **Enemy stat blocks** — HP, damage, speed.
 - **Wave director** — budgets, live-actor caps, composition weights, spawn cadence.
-- **Boss frame data** — applied as an **overlay patch** on top of the base tables at room load: for example shorter recovery, a longer armor window, an extra move unlocked. Base data stays untouched so tiers can be toggled freely.
+- **Boss frame data** — applied as an **overlay patch** on top of the base tables at room load: for example shorter recovery, a longer armor window, an extra move unlocked. Base data stays untouched so modifiers can be toggled freely.
 - **Economy** — Scraps drop rates, Market prices, Neckband yield multiplier.
+- **Elite variants** — the same overlay mechanism that defines Mini-boss elites.
 - **Player constraints** — max HP, meter fill rate, Rage duration.
 
 Guardrails: minimum startup frames for boss moves so difficulty never becomes unreadable; maximum multipliers; a debug panel showing every active modifier and the resulting effective values.
 
-**Storage tip:** save only the tier number and the seed. Re-derive modifiers on load, so balance patches apply to existing runs and save files stay small.
+**Storage tip:** save only the chosen ranks and the seed. Re-derive modifiers on load, so balance patches apply to existing runs and save files stay small.
+
+### 4.5 The Roost (hub)
+
+The hub is its own game state (not a room mode): a small walkable space with interactable NPCs and no combat systems running.
+
+| NPC | Role | Reads / writes |
+| --- | --- | --- |
+| Silas (forge) | Permanent stat upgrades and prosthetic frame unlocks, paid in Neckbands | MetaProfile (atomic save after each purchase) |
+| Gideon, Nyx, Pip | Loadout refinement for their style (style unlocks and per-style options) | MetaProfile loadout section |
+| Run gate | Pick Nine Lives modifiers (once unlocked), start a run | Creates RunState |
 
 ---
 
@@ -438,21 +500,21 @@ Durations are rough solo-developer ranges. For a first game, plan toward the upp
 
 | Milestone | Goal | Exit criteria | Estimate |
 | --- | --- | --- | --- |
-| **M0 — Pipeline** (Phase 1) | Container builds; GPU verified; core loop running | Hello-triangle shows a real GPU in the log; CI builds, tests and smoke-runs; a sprite moves on screen | 2–4 weeks |
+| **M0 — Pipeline** (Phase 1) | Logger, core, platform, render, debug UI; native builds on Linux + Windows | Window clears with a real GPU in the log; ImGui panel shows frame time; CI builds and runs ctest; a sprite moves on screen | 2–4 weeks |
 | **M1 — Gray-box movement** (Phase 2) | X/Z controller, visual jump, one horizontal arena | Bucky moves and jumps with correct depth sorting; one trigger spawns a wave from pools; dummy enemies | 4–6 weeks |
-| **M2 — Combat slice** (Phase 3a) | One style, frame-data pipeline, hit-stop | Cooked frame tables; hitbox debug overlay; one enemy archetype that fights back; meter fills | 6–8 weeks |
+| **M2 — Combat slice** (Phase 3a) | One style, frame-data pipeline, hit-stop, height bands | Validated, hot-reloadable frame tables; hitbox debug overlay; one enemy archetype that fights back; meter fills | 6–8 weeks |
 | **M3 — Duel prototype** (Phase 3b) | One boss, hyper-armor, phases | Fully playable 1v1 with readable telegraphs and a phase break | 4–6 weeks |
-| **M4 — Run loop** (Phase 4a) | Room graph, markers, three room modes | A complete run from first room to first Duel, with a Black Market in between | 4–6 weeks |
-| **M5 — Meta layer** (Phase 4b) | RunState, MetaProfile, Neckband ledger, hub | Quit and relaunch preserves Neckbands; crash-safe saves tested | 3–4 weeks |
+| **M4 — Run loop** (Phase 4a) | Room graph, markers, room modes (Arena, Duel, Market first) | A complete run from first room to first Duel, with a Black Market in between | 4–6 weeks |
+| **M5 — Meta layer** (Phase 4b) | RunState, MetaProfile, Neckband ledger, The Roost hub (Silas’s forge; Gideon, Nyx, Pip loadouts) | Quit and relaunch preserves Neckbands; crash-safe saves tested | 3–4 weeks |
 | **M6 — Style breadth** | Remaining two styles, Rage of the Birbs, content passes | All three styles viable; Rage tuned in Arenas and Duels | 8–12 weeks |
-| **M7 — Nine Lives and ship** | Modifier pipeline, balance, polish, packaging | Tier 1–9 selectable; full playthrough stable; runtime image or archive produced | 6–8 weeks |
+| **M7 — Nine Lives and ship** | Modifier pipeline, Mini-boss and Healing Roost rooms, balance, polish, packaging | All nine categories selectable with Heat; full playthrough stable; per-OS archives produced | 6–8 weeks |
 
 Milestones M0–M5 form your **vertical slice**: if it is fun there, expand. If it is not, fix it there — not in M6.
 
 ### Key risks and cut lines
 
-1. **GPU passthrough on your host** — mitigate by validating in M0 and keeping host-run binaries as the fallback.
-2. **Scope** — three styles, Rage, Duels and nine difficulty tiers are a lot for a debut. Cut in this order: Nine Lives from 9 tiers to 3; Weaving or Assassination ships later as an unlock; Black Market uses a fixed rotating stock.
+1. **Platform drift** — build and run on Windows (and ideally macOS) from M0 onward, not just Linux; CI covers Linux + Windows on every push.
+2. **Scope** — three styles, Rage, Duels and nine Nine Lives categories are a lot for a debut. Cut in this order: Nine Lives from nine categories to three; Weaving or Assassination ships later as an unlock; Black Market uses a fixed rotating stock.
 3. **Frame-data tuning time** — build the debug overlay and frame-step tools in M2, not later.
 4. **Content starvation** — a rogue-lite needs enough arena templates to feel varied; budget authoring time for them explicitly.
 5. **Art pipeline** — fix atlas format, animation naming and frame-data linkage before producing bulk sprites.

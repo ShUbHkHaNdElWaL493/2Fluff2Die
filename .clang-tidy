@@ -1,0 +1,36 @@
+# 2Fluff2Die static analysis (clang-tidy 18). CI treats every warning as an error.
+# Run locally: run-clang-tidy -p build/debug -quiet '/(src|tests)/'
+---
+Checks: >
+  -*,
+  bugprone-*,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-macro-parentheses,
+  clang-analyzer-*,
+  -clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling,
+  performance-*,
+  cppcoreguidelines-init-variables,
+  cppcoreguidelines-pro-type-member-init,
+  cppcoreguidelines-slicing,
+  cppcoreguidelines-virtual-class-destructor,
+  modernize-use-nullptr,
+  modernize-use-override,
+  modernize-use-using,
+  modernize-use-emplace,
+  modernize-use-equals-default,
+  modernize-use-equals-delete,
+  readability-misplaced-array-index,
+  readability-redundant-control-flow,
+  readability-redundant-declaration,
+  readability-redundant-smartptr-get,
+  readability-redundant-string-cstr,
+  readability-container-size-empty,
+  readability-delete-null-pointer,
+  readability-inconsistent-declaration-parameter-name,
+  misc-definitions-in-headers,
+  misc-unused-using-decls,
+  misc-redundant-expression
+
+# Only our own headers; SDL, GLM and doctest are never linted
+HeaderFilterRegex: '.*/(include|src|tests)/.*'
+FormatStyle: file
