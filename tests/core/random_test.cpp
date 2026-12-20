@@ -1,4 +1,4 @@
-#include <doctest/doctest.h>
+#include <gtest/gtest.h>
 
 #include <array>
 #include <cstdint>
@@ -8,7 +8,7 @@
 
 using ns_2f2d::Pcg32;
 
-TEST_CASE("Pcg32 matches the PCG32 reference output")
+TEST(Pcg32Test, MatchesReferenceOutput)
 {
     // Reference: pcg32-demo from pcg-random.org, seeded with (42, 54)
     Pcg32 rng(42U, 54U);
@@ -16,11 +16,11 @@ TEST_CASE("Pcg32 matches the PCG32 reference output")
                                                    0x83d2f293U, 0xbfa4784bU, 0xcbed606eU};
     for (const std::uint32_t value : expected)
     {
-        CHECK(rng.nextU32() == value);
+        EXPECT_EQ(rng.nextU32(), value);
     }
 }
 
-TEST_CASE("Pcg32 is deterministic and seed-sensitive")
+TEST(Pcg32Test, IsDeterministicAndSeedSensitive)
 {
     Pcg32 a(1234U);
     Pcg32 b(1234U);
@@ -29,35 +29,35 @@ TEST_CASE("Pcg32 is deterministic and seed-sensitive")
     for (int i = 0; i < 100; ++i)
     {
         const std::uint32_t va = a.nextU32();
-        CHECK(va == b.nextU32());
+        EXPECT_EQ(va, b.nextU32());
         any_difference = any_difference || (va != c.nextU32());
     }
-    CHECK(any_difference);
+    EXPECT_TRUE(any_difference);
 }
 
-TEST_CASE("Pcg32 range stays inside its bounds and hits every value")
+TEST(Pcg32Test, RangeStaysInBoundsAndHitsEveryValue)
 {
     Pcg32 rng(7U);
     std::array<int, 7> seen{};
     for (int i = 0; i < 10000; ++i)
     {
         const std::int32_t v = rng.range(-3, 3);
-        REQUIRE(v >= -3);
-        REQUIRE(v <= 3);
+        ASSERT_GE(v, -3);
+        ASSERT_LE(v, 3);
         const int slot = v + 3;
         ++seen[static_cast<std::size_t>(slot)];
     }
     for (const int count : seen)
     {
         // Expected ~1428 each; a broken generator lands far outside this
-        CHECK(count > 1200);
-        CHECK(count < 1650);
+        EXPECT_GT(count, 1200);
+        EXPECT_LT(count, 1650);
     }
 
-    CHECK(rng.range(5, 5) == 5);
+    EXPECT_EQ(rng.range(5, 5), 5);
     const std::int32_t swapped = rng.range(10, 0);
-    CHECK(swapped >= 0);
-    CHECK(swapped <= 10);
+    EXPECT_GE(swapped, 0);
+    EXPECT_LE(swapped, 10);
 
     // Full int32 range must not overflow
     const std::int32_t lo = std::numeric_limits<std::int32_t>::min();
@@ -65,12 +65,12 @@ TEST_CASE("Pcg32 range stays inside its bounds and hits every value")
     for (int i = 0; i < 100; ++i)
     {
         const std::int32_t v = rng.range(lo, hi);
-        CHECK(v >= lo);
-        CHECK(v <= hi);
+        EXPECT_GE(v, lo);
+        EXPECT_LE(v, hi);
     }
 }
 
-TEST_CASE("Pcg32 floats, chance and index")
+TEST(Pcg32Test, FloatsChanceAndIndex)
 {
     Pcg32 rng(99U);
     double sum = 0.0;
@@ -78,27 +78,27 @@ TEST_CASE("Pcg32 floats, chance and index")
     for (int i = 0; i < 10000; ++i)
     {
         const float u = rng.uniform01();
-        REQUIRE(u >= 0.0F);
-        REQUIRE(u < 1.0F);
+        ASSERT_GE(u, 0.0F);
+        ASSERT_LT(u, 1.0F);
         sum += u;
 
         const float r = rng.rangeF(2.0F, 4.0F);
-        REQUIRE(r >= 2.0F);
-        REQUIRE(r < 4.0F);
+        ASSERT_GE(r, 2.0F);
+        ASSERT_LT(r, 4.0F);
 
         hits += rng.chance(0.25F) ? 1 : 0;
 
-        REQUIRE(rng.index(3) < 3U);
+        ASSERT_LT(rng.index(3), 3U);
     }
-    CHECK(sum / 10000.0 == doctest::Approx(0.5).epsilon(0.03));
-    CHECK(hits > 2200);
-    CHECK(hits < 2800);
+    EXPECT_NEAR(sum / 10000.0, 0.5, 0.015);
+    EXPECT_GT(hits, 2200);
+    EXPECT_LT(hits, 2800);
 
-    CHECK_FALSE(rng.chance(0.0F));
-    CHECK(rng.chance(1.0F));
+    EXPECT_FALSE(rng.chance(0.0F));
+    EXPECT_TRUE(rng.chance(1.0F));
 }
 
-TEST_CASE("Pcg32 derive gives independent, reproducible children")
+TEST(Pcg32Test, DeriveGivesIndependentReproducibleChildren)
 {
     Pcg32 parent(2024U);
     const Pcg32::State before = parent.state();
@@ -108,23 +108,23 @@ TEST_CASE("Pcg32 derive gives independent, reproducible children")
     Pcg32 room2 = parent.derive(2U);
 
     // Deriving does not advance the parent
-    CHECK(parent.state().state == before.state);
-    CHECK(parent.state().increment == before.increment);
+    EXPECT_EQ(parent.state().state, before.state);
+    EXPECT_EQ(parent.state().increment, before.increment);
 
     bool differs_from_sibling = false;
     bool differs_from_parent = false;
     for (int i = 0; i < 50; ++i)
     {
         const std::uint32_t v = room1.nextU32();
-        CHECK(v == room1_again.nextU32());
+        EXPECT_EQ(v, room1_again.nextU32());
         differs_from_sibling = differs_from_sibling || (v != room2.nextU32());
         differs_from_parent = differs_from_parent || (v != parent.nextU32());
     }
-    CHECK(differs_from_sibling);
-    CHECK(differs_from_parent);
+    EXPECT_TRUE(differs_from_sibling);
+    EXPECT_TRUE(differs_from_parent);
 }
 
-TEST_CASE("Pcg32 state round-trips")
+TEST(Pcg32Test, StateRoundTrips)
 {
     Pcg32 rng(5U);
     rng.nextU32();
@@ -133,5 +133,5 @@ TEST_CASE("Pcg32 state round-trips")
 
     Pcg32 restored;
     restored.setState(saved);
-    CHECK(restored.nextU32() == next);
+    EXPECT_EQ(restored.nextU32(), next);
 }

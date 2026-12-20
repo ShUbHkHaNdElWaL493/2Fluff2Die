@@ -14,6 +14,7 @@
 #if defined(_WIN32)
     #define WIN32_LEAN_AND_MEAN
     #define NOMINMAX
+    #define NOGDI // wingdi.h defines ERROR, which would clash with LogLevel::ERROR
     #include <io.h>
     #include <windows.h>
     #define F2D_ISATTY(fd) _isatty(fd)
@@ -115,11 +116,11 @@ namespace ns_2f2d
         {
             switch (level)
             {
-                case LogLevel::Debug: return "\x1b[90m";      // grey
-                case LogLevel::Info: return "\x1b[0m";        // default
-                case LogLevel::Warn: return "\x1b[33m";       // yellow
-                case LogLevel::Error: return "\x1b[31m";      // red
-                case LogLevel::Fatal: return "\x1b[1;41;97m"; // white on red
+                case LogLevel::DEBUG: return "\x1b[90m";      // grey
+                case LogLevel::INFO: return "\x1b[0m";        // default
+                case LogLevel::WARN: return "\x1b[33m";       // yellow
+                case LogLevel::ERROR: return "\x1b[31m";      // red
+                case LogLevel::FATAL: return "\x1b[1;41;97m"; // white on red
             }
             return "\x1b[0m";
         }
@@ -166,11 +167,11 @@ namespace ns_2f2d
     {
         switch (level)
         {
-            case LogLevel::Debug: return "DEBUG";
-            case LogLevel::Info: return "INFO";
-            case LogLevel::Warn: return "WARN";
-            case LogLevel::Error: return "ERROR";
-            case LogLevel::Fatal: return "FATAL";
+            case LogLevel::DEBUG: return "DEBUG";
+            case LogLevel::INFO: return "INFO";
+            case LogLevel::WARN: return "WARN";
+            case LogLevel::ERROR: return "ERROR";
+            case LogLevel::FATAL: return "FATAL";
         }
         return "UNKNOWN";
     }
@@ -180,11 +181,11 @@ namespace ns_2f2d
         std::string lower(str);
         std::transform(lower.begin(), lower.end(), lower.begin(),
                        [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-        if (lower == "debug") return LogLevel::Debug;
-        if (lower == "info") return LogLevel::Info;
-        if (lower == "warn" || lower == "warning") return LogLevel::Warn;
-        if (lower == "error") return LogLevel::Error;
-        if (lower == "fatal") return LogLevel::Fatal;
+        if (lower == "debug") return LogLevel::DEBUG;
+        if (lower == "info") return LogLevel::INFO;
+        if (lower == "warn" || lower == "warning") return LogLevel::WARN;
+        if (lower == "error") return LogLevel::ERROR;
+        if (lower == "fatal") return LogLevel::FATAL;
         return std::nullopt;
     }
 
@@ -267,11 +268,11 @@ namespace ns_2f2d
         }
 
 #if defined(F2D_DEBUG)
-        constexpr const char* build_type = "debug";
+        constexpr const char* BUILD_TYPE = "debug";
 #else
-        constexpr const char* build_type = "release";
+        constexpr const char* BUILD_TYPE = "release";
 #endif
-        LOG_INFO("2Fluff2Die v" << F2D_VERSION << " (" << build_type << " build), log level "
+        LOG_INFO("2Fluff2Die v" << F2D_VERSION << " (" << BUILD_TYPE << " build), log level "
                                 << logLevelToStr(this->level()));
 
         if (env_level_invalid)
@@ -326,7 +327,7 @@ namespace ns_2f2d
 
         const Timestamp ts = makeTimestamp();
         const char* file_name = baseName(file);
-        const bool to_stderr = level >= LogLevel::Error;
+        const bool to_stderr = level >= LogLevel::ERROR;
 
         // Format outside the lock
         char prefix[160];
@@ -421,7 +422,7 @@ namespace ns_2f2d
          */
         void writeCrashReport(const char* what)
         {
-            constexpr int err_fd = 2;
+            constexpr int ERR_FD = 2;
             const int log_fd = g_crash_log_fd.load();
 
             // what is a fixed message with no characters that need JSON escaping
@@ -436,9 +437,9 @@ namespace ns_2f2d
 #endif
             rawWrite(log_fd, "\"}\n");
 
-            rawWrite(err_fd, "\n[CRASH] [FATAL] ");
-            rawWrite(err_fd, what);
-            rawWrite(err_fd, "\n");
+            rawWrite(ERR_FD, "\n[CRASH] [FATAL] ");
+            rawWrite(ERR_FD, what);
+            rawWrite(ERR_FD, "\n");
 
 #if defined(F2D_HAS_BACKTRACE)
             void* frames[64];
@@ -457,15 +458,15 @@ namespace ns_2f2d
                 }
             }
 
-            rawWrite(err_fd, "--- backtrace (resolve with: addr2line -f -C -e <binary> <offset>) ---\n");
-            backtrace_symbols_fd(frames, count, err_fd);
-            rawWrite(err_fd, "--- end of backtrace ---\n");
+            rawWrite(ERR_FD, "--- backtrace (resolve with: addr2line -f -C -e <binary> <offset>) ---\n");
+            backtrace_symbols_fd(frames, count, ERR_FD);
+            rawWrite(ERR_FD, "--- end of backtrace ---\n");
 #endif
         }
 
 #if !defined(_WIN32)
-        constexpr int k_crash_signals[] = {SIGSEGV, SIGBUS, SIGFPE, SIGILL, SIGABRT};
-        struct sigaction g_previous_actions[sizeof(k_crash_signals) / sizeof(int)];
+        constexpr int CRASH_SIGNALS[] = {SIGSEGV, SIGBUS, SIGFPE, SIGILL, SIGABRT};
+        struct sigaction g_previous_actions[sizeof(CRASH_SIGNALS) / sizeof(int)];
         std::atomic<bool> g_in_crash_handler{false};
 
         void posixCrashHandler(int sig, siginfo_t* info, void*)
@@ -481,9 +482,9 @@ namespace ns_2f2d
             writeCrashReport(signalName(sig));
 
             // Restore the previous handler (default, or the sanitizer's) and let it run
-            for (std::size_t i = 0; i < sizeof(k_crash_signals) / sizeof(int); ++i)
+            for (std::size_t i = 0; i < sizeof(CRASH_SIGNALS) / sizeof(int); ++i)
             {
-                if (k_crash_signals[i] == sig) sigaction(sig, &g_previous_actions[i], nullptr);
+                if (CRASH_SIGNALS[i] == sig) sigaction(sig, &g_previous_actions[i], nullptr);
             }
             // Signals sent by raise/kill/abort have to be raised again. A hardware fault
             // re-executes the faulting instruction on return and hits the restored handler.
@@ -523,7 +524,7 @@ namespace ns_2f2d
                     what = "Uncaught exception of unknown type";
                 }
             }
-            Logger::get().write(LogLevel::Fatal, what, __FILE__, __LINE__, __func__);
+            Logger::get().write(LogLevel::FATAL, what, __FILE__, __LINE__, __func__);
             Logger::get().flush();
             std::abort();
         }
@@ -547,7 +548,7 @@ namespace ns_2f2d
         ss.ss_size = sizeof(alt_stack);
         sigaltstack(&ss, nullptr);
 
-        for (std::size_t i = 0; i < sizeof(k_crash_signals) / sizeof(int); ++i)
+        for (std::size_t i = 0; i < sizeof(CRASH_SIGNALS) / sizeof(int); ++i)
         {
             struct sigaction action
             {
@@ -555,7 +556,7 @@ namespace ns_2f2d
             action.sa_sigaction = posixCrashHandler;
             action.sa_flags = SA_SIGINFO | SA_ONSTACK;
             sigemptyset(&action.sa_mask);
-            sigaction(k_crash_signals[i], &action, &g_previous_actions[i]);
+            sigaction(CRASH_SIGNALS[i], &action, &g_previous_actions[i]);
         }
 #else
         SetUnhandledExceptionFilter(windowsCrashFilter);

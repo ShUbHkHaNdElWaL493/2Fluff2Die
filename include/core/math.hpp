@@ -13,7 +13,7 @@ namespace ns_2f2d
     using Vec4 = glm::vec4;
     using Mat4 = glm::mat4;
 
-    inline constexpr float kPi = 3.14159265358979323846F;
+    inline constexpr float PI = 3.14159265358979323846F;
 
     // a at t = 0, b at t = 1; works for floats and Vec types
     template <typename T> T lerp(const T& a, const T& b, float t)

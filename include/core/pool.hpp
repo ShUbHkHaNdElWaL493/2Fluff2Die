@@ -39,7 +39,7 @@ namespace ns_2f2d
 
             template <typename... Args> HandleType create(Args&&... args)
             {
-                if (free_head == k_no_slot)
+                if (free_head == NO_SLOT)
                 {
                     LOG_WARN("Pool full (capacity " << Capacity << "): create() refused");
                     return HandleType{};
@@ -117,7 +117,7 @@ namespace ns_2f2d
                         slot.generation = (slot.generation == 0xffffffffU) ? 1U : slot.generation + 1U;
                     }
                     // Lowest index first, so a fresh pool fills slots 0, 1, 2, ...
-                    slot.next_free = (i + 1 < Capacity) ? i + 1 : k_no_slot;
+                    slot.next_free = (i + 1 < Capacity) ? i + 1 : NO_SLOT;
                 }
                 free_head = 0;
                 count = 0;
@@ -145,13 +145,13 @@ namespace ns_2f2d
 
         private:
 
-            static constexpr std::uint32_t k_no_slot = 0xffffffffU;
+            static constexpr std::uint32_t NO_SLOT = 0xffffffffU;
 
             struct Slot
             {
                     std::optional<T> value;
                     std::uint32_t generation = 1;
-                    std::uint32_t next_free = k_no_slot;
+                    std::uint32_t next_free = NO_SLOT;
             };
 
             std::array<Slot, Capacity> slots{};

@@ -29,8 +29,31 @@ Checks: >
   readability-inconsistent-declaration-parameter-name,
   misc-definitions-in-headers,
   misc-unused-using-decls,
-  misc-redundant-expression
+  misc-redundant-expression,
+  readability-identifier-naming
 
-# Only our own headers; SDL, GLM and doctest are never linted
+# Only our own headers; SDL, GLM and GoogleTest are never linted
 HeaderFilterRegex: '.*/(include|src|tests)/.*'
 FormatStyle: file
+
+# Naming convention: my_variable / myFunction / MyClass / UPPER_SNAKE constants
+CheckOptions:
+  - { key: readability-identifier-naming.VariableCase,          value: lower_case }
+  - { key: readability-identifier-naming.ParameterCase,         value: lower_case }
+  - { key: readability-identifier-naming.MemberCase,            value: lower_case }
+  - { key: readability-identifier-naming.FunctionCase,          value: camelBack }
+  - { key: readability-identifier-naming.MethodCase,            value: camelBack }
+  - { key: readability-identifier-naming.ClassCase,             value: CamelCase }
+  - { key: readability-identifier-naming.StructCase,            value: CamelCase }
+  - { key: readability-identifier-naming.UnionCase,             value: CamelCase }
+  - { key: readability-identifier-naming.EnumCase,              value: CamelCase }
+  - { key: readability-identifier-naming.TypeAliasCase,         value: CamelCase }
+  - { key: readability-identifier-naming.TypedefCase,           value: CamelCase }
+  - { key: readability-identifier-naming.TemplateParameterCase, value: CamelCase }
+  - { key: readability-identifier-naming.EnumConstantCase,      value: UPPER_CASE }
+  - { key: readability-identifier-naming.ConstexprVariableCase, value: UPPER_CASE }
+  - { key: readability-identifier-naming.GlobalConstantCase,    value: UPPER_CASE }
+  - { key: readability-identifier-naming.StaticConstantCase,    value: UPPER_CASE }
+  - { key: readability-identifier-naming.ClassConstantCase,     value: UPPER_CASE }
+  - { key: readability-identifier-naming.NamespaceCase,         value: lower_case }
+  - { key: readability-identifier-naming.MacroDefinitionCase,   value: UPPER_CASE }

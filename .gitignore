@@ -5,3 +5,14 @@ saves/
 2Fluff2Die
 2Fluff2Die.exe
 compile_commands.json
+
+# added by claude_practices
+CLAUDE.local.md
+.claude/settings.local.json
+*.new
+.env
+.env.*
+!.env.example
+.vscode/
+cmake-build-*/
+.cache/

@@ -44,15 +44,17 @@ FetchContent_Declare(
     SYSTEM
 )
 
+set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
+set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)   # MSVC: match the dynamic CRT of our targets
 FetchContent_Declare(
-    doctest
-    GIT_REPOSITORY https://github.com/doctest/doctest.git
-    GIT_TAG        v2.5.3
+    googletest
+    GIT_REPOSITORY https://github.com/google/googletest.git
+    GIT_TAG        v1.17.0
     GIT_SHALLOW    TRUE
     SYSTEM
 )
 
-FetchContent_MakeAvailable(SDL3 glm doctest)
+FetchContent_MakeAvailable(SDL3 glm googletest)
 
 # ---------------------------------------------------------------------------
 # Shared build settings for every f2d target
@@ -117,10 +119,10 @@ target_link_libraries(${PROJECT_NAME} PRIVATE f2d::logger f2d::core SDL3::SDL3 g
 enable_testing()
 file(GLOB_RECURSE F2D_TEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/tests/*.cpp")
 add_executable(f2d_tests ${F2D_TEST_SOURCES})
-target_link_libraries(f2d_tests PRIVATE f2d::logger f2d::core doctest::doctest)
-# Register every doctest TEST_CASE as its own ctest test
-include(${doctest_SOURCE_DIR}/scripts/cmake/doctest.cmake)
-doctest_discover_tests(f2d_tests WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+target_link_libraries(f2d_tests PRIVATE f2d::logger f2d::core GTest::gtest_main)
+# Register every GoogleTest TEST as its own ctest test
+include(GoogleTest)
+gtest_discover_tests(f2d_tests WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 
 # Shaders: HLSL sources compiled offline to SPIR-V / DXIL / MSL with
 # SDL_shadercross. This step is added with the renderer system.

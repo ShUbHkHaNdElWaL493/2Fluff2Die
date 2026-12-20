@@ -11,7 +11,7 @@
             "hidden": true,
             "binaryDir": "${sourceDir}/build/${presetName}",
             "cacheVariables": {
-                "FETCHCONTENT_BASE_DIR": "${sourceDir}/build/_deps"
+                "FETCHCONTENT_BASE_DIR": "${sourceDir}/build/_deps-presets"
             },
             "generator": "Ninja"
         },

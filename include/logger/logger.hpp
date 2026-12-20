@@ -14,11 +14,11 @@ namespace ns_2f2d
 {
     enum class LogLevel : std::uint8_t
     {
-        Debug,
-        Info,
-        Warn,
-        Error,
-        Fatal
+        DEBUG,
+        INFO,
+        WARN,
+        ERROR,
+        FATAL
     };
 
     const char* logLevelToStr(LogLevel level);
@@ -29,12 +29,12 @@ namespace ns_2f2d
     /**
      * Process-wide logger. Use it through the LOG_* macros below.
      *
-     * - Console: human-readable lines; Debug/Info/Warn -> stdout, Error/Fatal -> stderr.
+     * - Console: human-readable lines; DEBUG/INFO/WARN -> stdout, ERROR/FATAL -> stderr.
      * - File:    JSON Lines (one JSON object per line) in <dir>/log_YYYY_MM_DD_HH_MM_SS.jsonl,
      *            with <dir>/latest.jsonl pointing at the newest file (where symlinks work).
      * - Every line is flushed to the OS immediately, so nothing is lost if the game crashes.
      * - Thread-safe.
-     * - Usable before init() (console only, Info level).
+     * - Usable before init() (console only, INFO level).
      */
     class Logger
     {
@@ -51,7 +51,7 @@ namespace ns_2f2d
              * Returns false if file logging was requested but could not be set up
              * (logging then continues on the console only).
              */
-            bool init(LogLevel min_level = LogLevel::Info, bool file_logging = true,
+            bool init(LogLevel min_level = LogLevel::INFO, bool file_logging = true,
                       const std::filesystem::path& dir = "log", std::size_t max_log_files = 20);
 
             // Flushes and closes the log file. Safe to call more than once.
@@ -87,7 +87,7 @@ namespace ns_2f2d
             Logger() = default;
             ~Logger();
 
-            std::atomic<LogLevel> min_level{LogLevel::Info};
+            std::atomic<LogLevel> min_level{LogLevel::INFO};
             mutable std::mutex mutex;
             std::FILE* log_file = nullptr;
             std::filesystem::path log_file_path;
@@ -112,16 +112,16 @@ namespace ns_2f2d
         }                                                                                           \
     } while (0)
 
-#define LOG_DEBUG(expr) F2D_LOG(::ns_2f2d::LogLevel::Debug, expr)
-#define LOG_INFO(expr) F2D_LOG(::ns_2f2d::LogLevel::Info, expr)
-#define LOG_WARN(expr) F2D_LOG(::ns_2f2d::LogLevel::Warn, expr)
-#define LOG_ERROR(expr) F2D_LOG(::ns_2f2d::LogLevel::Error, expr)
+#define LOG_DEBUG(expr) F2D_LOG(::ns_2f2d::LogLevel::DEBUG, expr)
+#define LOG_INFO(expr) F2D_LOG(::ns_2f2d::LogLevel::INFO, expr)
+#define LOG_WARN(expr) F2D_LOG(::ns_2f2d::LogLevel::WARN, expr)
+#define LOG_ERROR(expr) F2D_LOG(::ns_2f2d::LogLevel::ERROR, expr)
 
 // Logs, flushes and aborts. Use it for unrecoverable states.
 #define LOG_FATAL(expr)                            \
     do                                             \
     {                                              \
-        F2D_LOG(::ns_2f2d::LogLevel::Fatal, expr); \
+        F2D_LOG(::ns_2f2d::LogLevel::FATAL, expr); \
         ::ns_2f2d::Logger::get().fatalAbort();     \
     } while (0)
 

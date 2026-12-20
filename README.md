@@ -8,7 +8,7 @@ Written in C++17 with SDL3 (SDL_GPU) and CMake. It builds and runs natively on L
 
 ## Prerequisites
 
-Third-party libraries (SDL3, GLM, doctest) are downloaded and built by CMake on first configure, so only a toolchain is needed.
+Third-party libraries (SDL3, GLM, GoogleTest) are downloaded and built by CMake on first configure, so only a toolchain is needed.
 
 **Linux (Ubuntu 24.04 / Debian)**
 
@@ -55,7 +55,7 @@ docs/             design and architecture
 include/<module>/ public headers of each engine module
 src/<module>/     module sources and private headers
 src/main.cpp      game entry point
-tests/<module>/   doctest tests for each module
+tests/<module>/   GoogleTest tests for each module
 ```
 
 Each module is its own library. A module may include only the modules it declares as dependencies in `CMakeLists.txt`, and the build fails otherwise.

@@ -8,8 +8,8 @@ namespace ns_2f2d
 {
     namespace
     {
-        constexpr std::uint64_t k_multiplier = 6364136223846793005ULL;
-        constexpr std::uint64_t k_default_seed = 0x853c49e6748fea9bULL;
+        constexpr std::uint64_t MULTIPLIER = 6364136223846793005ULL;
+        constexpr std::uint64_t DEFAULT_SEED = 0x853c49e6748fea9bULL;
     } // namespace
 
     std::uint64_t splitMix64(std::uint64_t value)
@@ -20,7 +20,7 @@ namespace ns_2f2d
         return value ^ (value >> 31U);
     }
 
-    Pcg32::Pcg32() : Pcg32(k_default_seed) {}
+    Pcg32::Pcg32() : Pcg32(DEFAULT_SEED) {}
 
     Pcg32::Pcg32(std::uint64_t seed, std::uint64_t stream)
     {
@@ -40,7 +40,7 @@ namespace ns_2f2d
     std::uint32_t Pcg32::nextU32()
     {
         const std::uint64_t old_state = rng_state;
-        rng_state = old_state * k_multiplier + rng_increment;
+        rng_state = old_state * MULTIPLIER + rng_increment;
         const auto xorshifted = static_cast<std::uint32_t>(((old_state >> 18U) ^ old_state) >> 27U);
         const auto rotation = static_cast<std::uint32_t>(old_state >> 59U);
         return (xorshifted >> rotation) | (xorshifted << ((32U - rotation) & 31U));

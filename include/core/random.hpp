@@ -26,12 +26,12 @@ namespace ns_2f2d
                     std::uint64_t increment = 0;
             };
 
-            static constexpr std::uint64_t k_default_stream = 0xda3e39cb94b95bdbULL;
+            static constexpr std::uint64_t DEFAULT_STREAM = 0xda3e39cb94b95bdbULL;
 
             Pcg32();
-            explicit Pcg32(std::uint64_t seed, std::uint64_t stream = k_default_stream);
+            explicit Pcg32(std::uint64_t seed, std::uint64_t stream = DEFAULT_STREAM);
 
-            void seed(std::uint64_t seed, std::uint64_t stream = k_default_stream);
+            void seed(std::uint64_t seed, std::uint64_t stream = DEFAULT_STREAM);
 
             std::uint32_t nextU32();
 

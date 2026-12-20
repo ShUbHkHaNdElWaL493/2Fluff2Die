@@ -1,4 +1,4 @@
-#include <doctest/doctest.h>
+#include <gtest/gtest.h>
 
 #include <filesystem>
 #include <fstream>
@@ -18,7 +18,7 @@ namespace
     }
 } // namespace
 
-TEST_CASE("Config parses keys, sections, comments and quotes")
+TEST(ConfigTest, ParsesKeysSectionsCommentsAndQuotes)
 {
     Config config;
     const bool ok = config.loadString(R"(
@@ -36,18 +36,18 @@ scale = 1.5
 [ audio ]
 volume = 0.8
 )");
-    CHECK(ok);
-    CHECK(config.getBool("vsync", false));
-    CHECK(config.getString("log_level", "") == "debug");
-    CHECK(config.getInt("window.width", 0) == 1280);
-    CHECK(config.getInt("window.height", 0) == 720);
-    CHECK(config.getString("window.title", "") == "2Fluff2Die # Roost");
-    CHECK(config.getFloat("window.scale", 0.0F) == doctest::Approx(1.5F));
-    CHECK(config.getFloat("audio.volume", 0.0F) == doctest::Approx(0.8F));
-    CHECK(config.size() == 7);
+    EXPECT_TRUE(ok);
+    EXPECT_TRUE(config.getBool("vsync", false));
+    EXPECT_EQ(config.getString("log_level", ""), "debug");
+    EXPECT_EQ(config.getInt("window.width", 0), 1280);
+    EXPECT_EQ(config.getInt("window.height", 0), 720);
+    EXPECT_EQ(config.getString("window.title", ""), "2Fluff2Die # Roost");
+    EXPECT_NEAR(config.getFloat("window.scale", 0.0F), 1.5F, 1e-6);
+    EXPECT_NEAR(config.getFloat("audio.volume", 0.0F), 0.8F, 1e-6);
+    EXPECT_EQ(config.size(), 7);
 }
 
-TEST_CASE("Config skips bad lines and keeps good ones")
+TEST(ConfigTest, SkipsBadLinesAndKeepsGoodOnes)
 {
     Config config;
     const bool ok = config.loadString("good = 1\n"
@@ -57,13 +57,13 @@ TEST_CASE("Config skips bad lines and keeps good ones")
                                       "quote = \"unterminated\n"
                                       "also_good = 2\n",
                                       "test.cfg");
-    CHECK_FALSE(ok);
-    CHECK(config.getInt("good", 0) == 1);
-    CHECK(config.getInt("also_good", 0) == 2);
-    CHECK(config.size() == 2);
+    EXPECT_FALSE(ok);
+    EXPECT_EQ(config.getInt("good", 0), 1);
+    EXPECT_EQ(config.getInt("also_good", 0), 2);
+    EXPECT_EQ(config.size(), 2);
 }
 
-TEST_CASE("Config getters fall back on missing keys and bad values")
+TEST(ConfigTest, GettersFallBackOnMissingKeysAndBadValues)
 {
     Config config;
     config.set("count", "12abc");
@@ -73,19 +73,19 @@ TEST_CASE("Config getters fall back on missing keys and bad values")
     config.set("off_flag", "off");
     config.set("negative", "-42");
 
-    CHECK(config.getInt("missing", 7) == 7);
-    CHECK(config.getInt("count", 3) == 3);
-    CHECK(config.getFloat("ratio", 0.5F) == doctest::Approx(0.5F));
-    CHECK(config.getBool("flag", true));
-    CHECK(config.getBool("yes_flag", false));
-    CHECK_FALSE(config.getBool("off_flag", true));
-    CHECK(config.getInt("negative", 0) == -42);
-    CHECK(config.getString("missing", "x") == "x");
-    CHECK_FALSE(config.has("missing"));
-    CHECK(config.has("count"));
+    EXPECT_EQ(config.getInt("missing", 7), 7);
+    EXPECT_EQ(config.getInt("count", 3), 3);
+    EXPECT_NEAR(config.getFloat("ratio", 0.5F), 0.5F, 1e-6);
+    EXPECT_TRUE(config.getBool("flag", true));
+    EXPECT_TRUE(config.getBool("yes_flag", false));
+    EXPECT_FALSE(config.getBool("off_flag", true));
+    EXPECT_EQ(config.getInt("negative", 0), -42);
+    EXPECT_EQ(config.getString("missing", "x"), "x");
+    EXPECT_FALSE(config.has("missing"));
+    EXPECT_TRUE(config.has("count"));
 }
 
-TEST_CASE("Config command-line arguments override the file")
+TEST(ConfigTest, CommandLineArgumentsOverrideFile)
 {
     const auto dir = std::filesystem::temp_directory_path() / "f2d_config_test";
     removeAllQuietly(dir);
@@ -97,15 +97,15 @@ TEST_CASE("Config command-line arguments override the file")
     }
 
     Config config;
-    CHECK(config.loadFile(path));
-    CHECK_FALSE(config.loadFile(dir / "missing.cfg"));
+    EXPECT_TRUE(config.loadFile(path));
+    EXPECT_FALSE(config.loadFile(dir / "missing.cfg"));
 
     const char* argv[] = {"2Fluff2Die", "--window.width=1920", "--window.fullscreen", "stray", "--=x", "--"};
     config.applyArgs(static_cast<int>(std::size(argv)), argv);
 
-    CHECK(config.getInt("window.width", 0) == 1920);
-    CHECK(config.getBool("window.fullscreen", false));
-    CHECK(config.size() == 2);
+    EXPECT_EQ(config.getInt("window.width", 0), 1920);
+    EXPECT_TRUE(config.getBool("window.fullscreen", false));
+    EXPECT_EQ(config.size(), 2);
 
     removeAllQuietly(dir);
 }

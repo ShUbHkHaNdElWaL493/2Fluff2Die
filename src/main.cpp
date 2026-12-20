@@ -2,7 +2,7 @@
 
 int main()
 {
-    ns_2f2d::Logger::get().init(ns_2f2d::LogLevel::Debug, true);
+    ns_2f2d::Logger::get().init(ns_2f2d::LogLevel::DEBUG, true);
     ns_2f2d::Logger::installCrashHandlers();
 
     LOG_INFO("Hello World!");

@@ -31,7 +31,7 @@ Each engine system is a folder pair (`include/<module>/`, `src/<module>/`) built
  render    -> core, platform  SDL_GPU device, sprite batcher, ortho camera; reads RenderSnapshot
  audio, debug_ui              leaf modules
  game      -> everything      top-level state stack + main loop (the executable)
- tests     -> sim, data, ...  headless doctest suite (ctest)
+ tests     -> sim, data, ...  headless GoogleTest suite (ctest)
 ```
 
 **The sim/render contract:** the simulation fills a plain `RenderSnapshot` (sprite IDs, ground positions, height, facing, flash/tint flags, camera target) at the end of each tick. The renderer reads only that. The whole game logic therefore runs headless: in unit tests, in CI without a GPU, and in fast-forward balance runs.
@@ -89,7 +89,7 @@ Everything builds and runs directly on the host. Dependencies come from FetchCon
 | Data files | nlohmann/json | Loaded and validated at runtime, hot-reloaded in dev builds; a binary cook step is added only if load times ever matter |
 | Audio | miniaudio or SoLoud | Small, easy to integrate |
 | Debug UI | Dear ImGui (official SDL3 platform + SDL_GPU renderer backends) | Frame-data viewer, spawn debugger, modifier inspector |
-| Tests | doctest (via ctest) | Headless unit tests of every module below `render` |
+| Tests | GoogleTest (via ctest) | Headless unit tests of every module below `render` |
 
 Policy: **one source of truth per dependency.** CMake FetchContent at pinned tags (SDL3, GLM, and later the rest), so Linux, Windows and macOS build from identical sources with no system packages. Do not mix systems for the same library.
 
