@@ -28,14 +28,14 @@ Each engine system is a folder pair (`include/<module>/`, `src/<module>/`) built
  platform  -> core            SDL3 window, OS events, input devices -> action map, paths
  data      -> core            JSON load + validation + hot reload -> ID-indexed tables
  sim       -> core, data      world, physics, FSMs, combat, director, run    (no SDL, no GPU)
- render    -> core, platform  SDL_GPU device, sprite batcher, ortho camera; reads RenderSnapshot
+ render    -> core, platform  SDL_GPU device, sprite batcher, ortho camera; draws SpriteDraws (it never sees sim types)
  debug_ui  -> render, platform   Dear ImGui overlay (F1 toggles); frame-time panel; later the frame-data viewer
  audio                        leaf module
  game      -> everything      top-level state stack + main loop (the executable)
  tests     -> sim, data, ...  headless GoogleTest suite (ctest)
 ```
 
-**The sim/render contract:** the simulation fills a plain `RenderSnapshot` (sprite IDs, ground positions, height, facing, flash/tint flags, camera target) at the end of each tick. The renderer reads only that. The whole game logic therefore runs headless: in unit tests, in CI without a GPU, and in fast-forward balance runs.
+**The sim/render contract:** the simulation fills a plain `RenderSnapshot` (sprite IDs, ground positions, height, facing, flash/tint flags, camera target) at the end of each tick. The game layer translates it into sprite draws (mapping each sprite ID to a texture and size), so the renderer reads no sim types and `render` never depends on `sim`. The whole game logic therefore runs headless: in unit tests, in CI without a GPU, and in fast-forward balance runs.
 
 ### World, pools and handles
 
