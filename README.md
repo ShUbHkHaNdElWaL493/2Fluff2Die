@@ -8,7 +8,7 @@ Written in C++17 with SDL3 (SDL_GPU) and CMake. It builds and runs natively on L
 
 ## Prerequisites
 
-Third-party libraries (SDL3, GLM, Dear ImGui, GoogleTest) are downloaded and built by CMake on first configure, so only a toolchain is needed.
+Third-party libraries (SDL3, GLM, Dear ImGui, nlohmann/json, GoogleTest) are downloaded and built by CMake on first configure, so only a toolchain is needed.
 
 **Linux (Ubuntu 24.04 / Debian)**
 

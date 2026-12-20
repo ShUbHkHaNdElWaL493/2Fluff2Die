@@ -63,7 +63,17 @@ FetchContent_Declare(
     SYSTEM
 )
 
-FetchContent_MakeAvailable(SDL3 glm googletest imgui)
+set(JSON_BuildTests OFF CACHE BOOL "" FORCE)
+set(JSON_Install OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(
+    nlohmann_json
+    GIT_REPOSITORY https://github.com/nlohmann/json.git
+    GIT_TAG        v3.12.0
+    GIT_SHALLOW    TRUE
+    SYSTEM
+)
+
+FetchContent_MakeAvailable(SDL3 glm googletest imgui nlohmann_json)
 
 # imgui: core + the SDL3 platform and SDL_GPU renderer backends. A SYSTEM target, so its
 # warnings never reach -Werror; it does not link f2d_options.
@@ -127,6 +137,7 @@ include(cmake/Shaders.cmake)
 
 f2d_add_module(logger)
 f2d_add_module(core DEPS logger LIBS glm::glm)
+f2d_add_module(data DEPS core LIBS nlohmann_json::nlohmann_json)
 f2d_add_module(platform DEPS core LIBS SDL3::SDL3)
 f2d_add_module(render DEPS platform LIBS SDL3::SDL3)
 f2d_compile_shaders(f2d_render sprite.vert sprite.frag)
@@ -152,7 +163,7 @@ endif()
 enable_testing()
 file(GLOB_RECURSE F2D_TEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/tests/*.cpp")
 add_executable(f2d_tests ${F2D_TEST_SOURCES})
-target_link_libraries(f2d_tests PRIVATE f2d::logger f2d::core f2d::platform f2d::render f2d::debug_ui GTest::gtest_main)
+target_link_libraries(f2d_tests PRIVATE f2d::logger f2d::core f2d::data f2d::platform f2d::render f2d::debug_ui GTest::gtest_main)
 if(NOT MSVC AND F2D_SANITIZERS)
     target_sources(f2d_tests PRIVATE ${F2D_LSAN_SUPPRESSIONS})
 endif()

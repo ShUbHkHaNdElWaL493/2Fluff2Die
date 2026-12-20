@@ -10,7 +10,7 @@
 - **Vertical slice before breadth.** One style, one arena, one duel, one run loop — then multiply.
 - **Native on every OS; CI on GitHub Actions.** One CMake project builds natively on Linux, Windows and macOS. Every push runs the tests and the linters on Linux and Windows (`.github/workflows/ci.yaml`).
 - **Layers are enforced, not hoped for.** Every system is its own library with declared dependencies, and the build fails on an include that crosses a layer (see Engine structure).
-- **Cross-platform from day one.** Targets: Linux and Windows (primary), macOS (bonus). SDL3's GPU API maps to Vulkan, Direct3D 12 and Metal, so each OS uses its native graphics API.
+- **Cross-platform from day one.** Targets: Linux and Windows (primary), macOS (bonus). The renderer uses SDL3's GPU API with its Vulkan backend on every OS (macOS later through MoltenVK).
 
 > GAMEPLAY.md is the source of truth for design (style identities, meters, Rage, Nine Lives, room types). Open assumption: the source of the Rage meter (3.2).
 
@@ -84,8 +84,8 @@ Everything builds and runs directly on the host. Dependencies come from FetchCon
 
 | Need | Choice | Why |
 | --- | --- | --- |
-| Window, input, gamepad, graphics | SDL3 (with its SDL_GPU API), fetched by CMake at a pinned release tag | One library for windowing, input and a modern GPU API: Vulkan (Linux/Windows), Direct3D 12 (Windows), Metal (macOS) |
-| Shader compilation | SDL_shadercross (HLSL → SPIR-V / DXIL / MSL), run offline at build time | SDL_GPU consumes a different shader format per backend; author once in HLSL |
+| Window, input, gamepad, graphics | SDL3 (with its SDL_GPU API), fetched by CMake at a pinned release tag | One library for windowing, input and a modern GPU API; we use its Vulkan backend on every OS |
+| Shader compilation | `glslc` (GLSL → SPIR-V), run at build time; the SPIR-V is embedded in the binary | One shader format for the one backend we target; `glslc` ships with the Vulkan SDK |
 | Math | GLM | Header-only, familiar |
 | Data files | nlohmann/json | Loaded and validated at runtime, hot-reloaded in dev builds; a binary cook step is added only if load times ever matter |
 | Audio | miniaudio or SoLoud | Small, easy to integrate |
@@ -96,7 +96,7 @@ Policy: **one source of truth per dependency.** CMake FetchContent at pinned tag
 
 ### 1.3 Graphics backends
 
-Backend policy: let SDL_GPU pick the native backend (Vulkan on Linux, Direct3D 12 or Vulkan on Windows, Metal on macOS). CI uses lavapipe for smoke runs and screenshot tests.
+Backend policy: Vulkan on every OS, requested explicitly at device creation (macOS later through MoltenVK). CI uses lavapipe for smoke runs and screenshot tests.
 
 **Verification gate (end of Phase 1):** a smoke test that opens a window, clears the screen, and logs the GPU backend (SDL_GetGPUDeviceDriver), GPU name and frame time. If the log says llvmpipe/lavapipe on your dev machine, you have silent software fallback: the GPU driver (or its Vulkan ICD) is missing or misconfigured. Log this line on every startup forever.
 
@@ -111,7 +111,7 @@ Backend policy: let SDL_GPU pick the native backend (Vulkan on Linux, Direct3D 1
     +-----+------------------------+
     v                              v
  [Layer check] -> [Compile C++]  [Asset steps]
-    |                             - shadercross: HLSL -> SPIR-V/DXIL/MSL
+    |                             - glslc: GLSL -> SPIR-V, embedded
     |                             - sprite sheets -> atlases
     |                             - JSON data copied as-is (no cook)
     v                              v
@@ -129,7 +129,7 @@ Backend policy: let SDL_GPU pick the native backend (Vulkan on Linux, Direct3D 1
 
 Pipeline rules:
 
-- **Validate data in the build, not only in a playtest.** The `validate_data` test loads every JSON file through the same validator the game uses, so a malformed move record fails CI. At runtime the validator reports errors through the logger with file and field.
+- **Validate data in the build, not only in a playtest.** The `validate_data` test loads every JSON file through the same validator the game uses, so a malformed move record fails CI. At runtime the validator reports errors through the logger with file and field. (The `data` module provides the loader, validator helpers and hot reload; the `data/` folder, the engine wiring and `validate_data` arrive with the first real table.)
 - **Hot reload in dev:** watch the data and shader folders and reload frame data, waves and shaders without restarting.
 - **Debug preset** enables AddressSanitizer and UBSan; **release preset** enables LTO.
 - Saves (and release-build logs) go to the per-user folder from `SDL_GetPrefPath`; dev builds log to `./log`.
