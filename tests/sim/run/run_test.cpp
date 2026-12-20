@@ -32,7 +32,7 @@ TEST(RunTest, StartRunSetsUpTheFirstRoom)
 TEST(RunTest, AnUnknownDistrictEndsTheRunAtOnce)
 {
     RunRig rig;
-    startRun(rig.world, rig.run, rig.tables(), DistrictId{}, 1, rig.proto, rig.settings);
+    startRun(rig.world, rig.run, rig.tables(), DistrictId{}, 1, 1, rig.proto, rig.settings);
     EXPECT_EQ(rig.run.phase, RoomPhase::ENDED);
     EXPECT_EQ(rig.run.result, RunResult::DEFEAT);
 }

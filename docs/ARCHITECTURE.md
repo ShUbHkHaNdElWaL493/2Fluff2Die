@@ -28,6 +28,7 @@ Each engine system is a folder pair (`include/<module>/`, `src/<module>/`) built
  platform  -> core            SDL3 window, OS events, input devices -> action map, paths
  data      -> core            JSON load + validation + hot reload -> ID-indexed tables
  sim       -> core, data      world, physics, FSMs, combat, director, run    (no SDL, no GPU)
+ meta      -> sim             MetaProfile, ledger commit, crash-safe save files   (no SDL)
  render    -> core, platform  SDL_GPU device, sprite batcher, ortho camera; draws SpriteDraws (it never sees sim types)
  debug_ui  -> render, platform   Dear ImGui overlay (F1 toggles); frame-time panel; later the frame-data viewer
  audio                        leaf module
@@ -454,6 +455,8 @@ Transition rules: modes swap **only** during a transition; **RunState is the sol
 - Save triggers: run end, any Neckband purchase, settings change, clean quit.
 - **Location:** `SDL_GetPrefPath` (the per-user data folder on each OS).
 - Optional run-suspend save stores RunState plus RNG state and is deleted on load, which discourages save-scumming (a design choice — decide it early).
+
+**As built (`meta`):** `MetaProfile` holds the Neckband balance, a run-id counter and the last committed run id, lifetime stats and the Nine Lives unlock flag (set by the first Duel victory). `beginRun` hands out the next run id (the game saves right after), and `summarizeLedger` pays each cleared room its room type's `neckbands` plus the district's `clear_bonus`, both data fields. `commitRun` applies the reward multiplier (1.0 until Nine Lives) and is all or nothing; a run id at or below the last committed one pays nothing. The save is JSON, `{schema, checksum (FNV-1a 64 of the payload), profile}`, written to `<path>.tmp` and flushed to disk, with the previous good file copied to `<path>.bak` and then the temp file renamed over `<path>`. Loading falls back to the backup, then a fresh profile, and migrations are chained steps over the profile object (none yet). Spending Neckbands, settings and bindings in the profile, and the suspend save are later steps.
 
 ### 4.4 The Nine Lives difficulty system
 

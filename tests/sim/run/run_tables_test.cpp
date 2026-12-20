@@ -71,12 +71,31 @@ TEST(RoomTypeTableTest, OptionalFieldsHaveDefaultsAndBadValuesAreErrors)
     ASSERT_TRUE(parsed.errors.empty());
     EXPECT_EQ(parsed.def->max_per_layer, 3);
     EXPECT_TRUE(parsed.def->reward.empty());
+    EXPECT_EQ(parsed.def->neckbands, 0);
 
     EXPECT_TRUE(hasErrorAt(parseType({{"mode", "casino"}, {"weight", 1}}).errors, "/0/mode"));
     EXPECT_TRUE(hasErrorAt(parseType({{"mode", "roost"}, {"weight", -1}}).errors, "/0/weight"));
     EXPECT_TRUE(
         hasErrorAt(parseType({{"mode", "roost"}, {"weight", 1}, {"max_per_layer", 0}}).errors, "/0/max_per_layer"));
     EXPECT_FALSE(parseType({{"mode", "roost"}, {"weight", 1}, {"colour", "red"}}).errors.empty());
+}
+
+TEST(RoomTypeTableTest, NeckbandsAreParsedAndMustNotBeNegative)
+{
+    const auto parsed = parseType({{"mode", "duel"}, {"weight", 0}, {"neckbands", 3}});
+    ASSERT_TRUE(parsed.errors.empty());
+    EXPECT_EQ(parsed.def->neckbands, 3);
+    EXPECT_TRUE(hasErrorAt(parseType({{"mode", "duel"}, {"weight", 0}, {"neckbands", -1}}).errors, "/0/neckbands"));
+}
+
+TEST(DistrictTableTest, ClearBonusDefaultsToZeroAndMustNotBeNegative)
+{
+    EXPECT_EQ(parseDistrictJson(validDistrict()).def->clear_bonus, 0);
+    nlohmann::json json = validDistrict();
+    json["clear_bonus"] = 2;
+    EXPECT_EQ(parseDistrictJson(json).def->clear_bonus, 2);
+    json["clear_bonus"] = -1;
+    EXPECT_TRUE(hasErrorAt(parseDistrictJson(json).errors, "/0/clear_bonus"));
 }
 
 TEST(DistrictTableTest, ParsesAValidDistrict)

@@ -10,7 +10,6 @@ namespace ns_2f2d
 {
     namespace
     {
-        constexpr std::uint64_t RUN_ID_SALT = 0x52554E49ULL; // "RUNI"
         constexpr float MARKER_EDGE_INSET = 80.0F;
         constexpr float MARKER_LANE_MARGIN = 80.0F;
 
@@ -142,7 +141,7 @@ namespace ns_2f2d
     } // namespace
 
     void startRun(World& world, Run& run, const RunTables& tables, DistrictId district, std::uint64_t seed,
-                  const Actor& player_proto, const RunSettings& settings)
+                  std::uint64_t run_id, const Actor& player_proto, const RunSettings& settings)
     {
         const std::uint32_t serial = run.room_serial; // keeps counting across runs so the game notices the new room
         run = Run{};
@@ -150,7 +149,7 @@ namespace ns_2f2d
         run.player_proto = player_proto;
         RunState& state = run.state;
         state.seed = seed;
-        state.run_id = deriveSeed(seed, RUN_ID_SALT);
+        state.run_id = run_id;
         state.district_seed = districtSeed(seed, 0);
         state.hp = player_proto.combat.hp;
         state.max_hp = player_proto.combat.max_hp;

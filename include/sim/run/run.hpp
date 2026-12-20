@@ -81,11 +81,12 @@ namespace ns_2f2d
     };
 
     /**
-     * Starts a run: generates the district graph from `seed`, zeroes Scraps, takes hp from
+     * Starts a run: `run_id` is the commit token the meta profile handed out (it is not derived from the
+     * seed, so replaying a seed is a new run). Generates the district graph from `seed`, zeroes Scraps, takes hp from
      * the prototype's combat block and enters the first room. `player_proto` is copied into each room.
      */
     void startRun(World& world, Run& run, const RunTables& tables, DistrictId district, std::uint64_t seed,
-                  const Actor& player_proto, const RunSettings& settings);
+                  std::uint64_t run_id, const Actor& player_proto, const RunSettings& settings);
 
     /**
      * Step g of the tick (after combat; it also runs the room's Director):

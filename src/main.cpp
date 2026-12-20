@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <filesystem>
 #include <memory>
 #include <string>
 
@@ -17,7 +18,10 @@
 #include "data/catalog.hpp"
 #include "debug_ui/debug_ui.hpp"
 #include "logger/logger.hpp"
+#include "meta/commit.hpp"
+#include "meta/save.hpp"
 #include "platform/gpu_env.hpp"
+#include "platform/paths.hpp"
 #include "platform/platform.hpp"
 #include "render/renderer.hpp"
 #include "sim/combat/combat.hpp"
@@ -349,7 +353,22 @@ int main(int argc, char** argv)
     std::uint32_t decor_serial = 0;
     RoomPhase logged_phase = RoomPhase::ENDED;
     int logged_scraps = 0;
-    startRun(world, run, run_tables, district, run_seed, bucky_proto, run_settings);
+
+    // The permanent profile: loaded now, saved when a run starts (so its id is never reused) and when it ends
+    const std::filesystem::path save_file = savePath(config.getString("save.file", "profile.json"));
+    LoadResult loaded_profile = loadProfile(save_file);
+    MetaProfile profile = loaded_profile.profile;
+    const char* const source_names[] = {"main file", "backup", "new profile"};
+    LOG_INFO("Profile: " << profile.neckbands << " Neckbands (" << source_names[static_cast<int>(loaded_profile.source)]
+                         << ")");
+    const auto beginProfileRun = [&]() -> std::uint64_t
+    {
+        const std::uint64_t run_id = beginRun(profile);
+        saveProfile(save_file, profile);
+        return run_id;
+    };
+
+    startRun(world, run, run_tables, district, run_seed, beginProfileRun(), bucky_proto, run_settings);
     const PhysicsSettings physics;
     const CombatSettings combat;
     const DirectorSettings director_settings;
@@ -441,8 +460,18 @@ int main(int argc, char** argv)
             if (run.phase == RoomPhase::ENDED)
             {
                 LOG_INFO((run.result == RunResult::VICTORY ? "Run won" : "Run lost"));
+                if (const DistrictDef* district_def = run_tables.districts.get(district))
+                {
+                    const RunSummary summary = summarizeLedger(run.state, run_tables.room_types, *district_def);
+                    if (commitRun(profile, run.state.run_id, summary) == CommitResult::APPLIED)
+                    {
+                        saveProfile(save_file, profile);
+                        LOG_INFO("Run committed: +" << summary.neckbands << " Neckbands (total " << profile.neckbands
+                                                    << ")");
+                    }
+                }
                 ++run_seed;
-                startRun(world, run, run_tables, district, run_seed, bucky_proto, run_settings);
+                startRun(world, run, run_tables, district, run_seed, beginProfileRun(), bucky_proto, run_settings);
                 logged_phase = RoomPhase::ENDED;
                 logged_scraps = 0;
             }

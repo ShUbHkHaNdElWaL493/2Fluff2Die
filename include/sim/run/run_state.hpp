@@ -14,7 +14,7 @@ namespace ns_2f2d
     };
 
     // A Neckband-eligible event, appended during the run and summarized at its end (ARCHITECTURE 4.3).
-    // Nothing commits the ledger to a profile yet (the meta step does).
+    // The meta module summarizes it into Neckbands and commits it to the profile.
     struct LedgerEntry
     {
             LedgerKind kind = LedgerKind::ROOM_CLEARED;
@@ -29,7 +29,7 @@ namespace ns_2f2d
      */
     struct RunState
     {
-            std::uint64_t run_id = 0; // token for the atomic commit at the run's end (the meta step)
+            std::uint64_t run_id = 0; // token for the atomic commit at the run's end (handed out by the meta profile)
             std::uint64_t seed = 0;
             std::uint64_t district_seed = 0;
             DistrictGraph graph;

@@ -21,6 +21,7 @@ namespace ns_2f2d
             int layers_max = 3;
             int width_min = 1;
             int width_max = 1;
+            int clear_bonus = 0; // Cat Neckbands the ledger pays for clearing the whole district
             std::vector<Ref<ArenaTag>> arenas;
     };
 

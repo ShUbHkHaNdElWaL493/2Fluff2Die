@@ -21,6 +21,7 @@ namespace ns_2f2d
         DistrictDef def;
         readRange(reader, "layers", 3, MAX_LAYERS, def.layers_min, def.layers_max);
         readRange(reader, "width", 1, MAX_WIDTH, def.width_min, def.width_max);
+        def.clear_bonus = static_cast<int>(reader.integer("clear_bonus", 0, 1000, 0));
         const std::vector<std::string> names = reader.stringArray("arenas");
         if (names.empty()) reader.fail("arenas", "needs at least one arena");
         for (const std::string& name : names)

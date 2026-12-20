@@ -20,6 +20,7 @@ namespace ns_2f2d
             reader.fail("mode", "unknown mode '" + mode + "' (use standard_arena, mini_boss, duel, market or roost)");
         def.weight = static_cast<int>(reader.integer("weight", 0, 1000));
         def.max_per_layer = static_cast<int>(reader.integer("max_per_layer", 1, 3, 3));
+        def.neckbands = static_cast<int>(reader.integer("neckbands", 0, 1000, 0));
         def.reward = reader.string("reward", "");
         reader.finish();
         return def;

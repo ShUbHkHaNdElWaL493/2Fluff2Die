@@ -24,6 +24,7 @@ namespace ns_2f2d
             RoomMode mode = RoomMode::STANDARD_ARENA;
             int weight = 0;        // chance of being picked for a random slot; 0 = only placed by a rule
             int max_per_layer = 3; // most rooms of this type in one layer
+            int neckbands = 0;     // Cat Neckbands the ledger pays for clearing a room of this type
             std::string reward;    // preview label for the routing marker ("scraps", "heal", ...)
     };
 

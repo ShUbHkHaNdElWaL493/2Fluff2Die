@@ -86,9 +86,9 @@ namespace f2d_test
                 return RunTables{types, districts, arenas, archetypes};
             }
 
-            void start(std::uint64_t seed)
+            void start(std::uint64_t seed, std::uint64_t run_id = 1)
             {
-                startRun(world, run, tables(), district, seed, proto, settings);
+                startRun(world, run, tables(), district, seed, run_id, proto, settings);
             }
 
             Actor& hero()

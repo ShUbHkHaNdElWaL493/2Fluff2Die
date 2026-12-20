@@ -1,7 +1,7 @@
 [
   { "id": "standard_arena", "mode": "standard_arena", "weight": 10, "reward": "scraps" },
-  { "id": "mini_boss", "mode": "mini_boss", "weight": 3, "max_per_layer": 1, "reward": "neckbands" },
+  { "id": "mini_boss", "mode": "mini_boss", "weight": 3, "max_per_layer": 1, "neckbands": 1, "reward": "neckbands" },
   { "id": "healing_roost", "mode": "roost", "weight": 2, "max_per_layer": 1, "reward": "heal" },
   { "id": "black_market", "mode": "market", "weight": 2, "reward": "boons" },
-  { "id": "syndicate_duel", "mode": "duel", "weight": 0, "max_per_layer": 1, "reward": "neckbands" }
+  { "id": "syndicate_duel", "mode": "duel", "weight": 0, "max_per_layer": 1, "neckbands": 3, "reward": "neckbands" }
 ]
