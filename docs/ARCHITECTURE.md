@@ -29,7 +29,8 @@ Each engine system is a folder pair (`include/<module>/`, `src/<module>/`) built
  data      -> core            JSON load + validation + hot reload -> ID-indexed tables
  sim       -> core, data      world, physics, FSMs, combat, director, run    (no SDL, no GPU)
  render    -> core, platform  SDL_GPU device, sprite batcher, ortho camera; reads RenderSnapshot
- audio, debug_ui              leaf modules
+ debug_ui  -> render, platform   Dear ImGui overlay (F1 toggles); frame-time panel; later the frame-data viewer
+ audio                        leaf module
  game      -> everything      top-level state stack + main loop (the executable)
  tests     -> sim, data, ...  headless GoogleTest suite (ctest)
 ```

@@ -1,5 +1,8 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <vector>
+
 #include <SDL3/SDL_events.h>
 
 #include "core/config.hpp"
@@ -159,4 +162,70 @@ TEST(PlatformTest, ReplacingTheInputMapChangesBindings)
     pushKey(SDL_SCANCODE_F, true);
     platform->pumpEvents();
     EXPECT_TRUE(platform->sampleInput().wasPressed(Action::INTERACT));
+}
+
+TEST(PlatformTest, EventObserverSeesEveryEvent)
+{
+    const auto platform = Platform::create(headlessSettings());
+    ASSERT_NE(platform, nullptr);
+
+    std::vector<Uint32> seen;
+    platform->setEventObserver(
+        [&seen](const SDL_Event& event)
+        {
+            seen.push_back(event.type);
+            return false;
+        });
+    pushKey(SDL_SCANCODE_SPACE, true);
+    pushKey(SDL_SCANCODE_SPACE, false);
+    platform->pumpEvents();
+
+    ASSERT_GE(seen.size(), 2U);
+    EXPECT_NE(std::find(seen.begin(), seen.end(), static_cast<Uint32>(SDL_EVENT_KEY_DOWN)), seen.end());
+    EXPECT_NE(std::find(seen.begin(), seen.end(), static_cast<Uint32>(SDL_EVENT_KEY_UP)), seen.end());
+    // An observer that declines changes nothing for the game
+    EXPECT_TRUE(platform->sampleInput().wasPressed(Action::JUMP));
+}
+
+TEST(PlatformTest, ObserverWantingTheKeyboardBlocksKeyDownButNotKeyUp)
+{
+    const auto platform = Platform::create(headlessSettings());
+    ASSERT_NE(platform, nullptr);
+
+    // A key held before the observer took over must still be released afterwards
+    pushKey(SDL_SCANCODE_D, true);
+    platform->pumpEvents();
+    EXPECT_TRUE(platform->sampleInput().isHeld(Action::MOVE_RIGHT));
+
+    platform->setEventObserver([](const SDL_Event&) { return true; });
+    pushKey(SDL_SCANCODE_SPACE, true); // blocked
+    pushKey(SDL_SCANCODE_D, false);    // always delivered
+    platform->pumpEvents();
+
+    const auto frame = platform->sampleInput();
+    EXPECT_FALSE(frame.isHeld(Action::JUMP));
+    EXPECT_FALSE(frame.isHeld(Action::MOVE_RIGHT));
+    EXPECT_TRUE(frame.wasReleased(Action::MOVE_RIGHT));
+}
+
+TEST(PlatformTest, ObserverDoesNotStopQuitEvents)
+{
+    const auto platform = Platform::create(headlessSettings());
+    ASSERT_NE(platform, nullptr);
+
+    platform->setEventObserver([](const SDL_Event&) { return true; });
+    pushSimple(SDL_EVENT_QUIT);
+    EXPECT_TRUE(platform->pumpEvents().quit);
+}
+
+TEST(PlatformTest, RemovingTheObserverRestoresNormalHandling)
+{
+    const auto platform = Platform::create(headlessSettings());
+    ASSERT_NE(platform, nullptr);
+
+    platform->setEventObserver([](const SDL_Event&) { return true; });
+    platform->setEventObserver({});
+    pushKey(SDL_SCANCODE_SPACE, true);
+    platform->pumpEvents();
+    EXPECT_TRUE(platform->sampleInput().wasPressed(Action::JUMP));
 }

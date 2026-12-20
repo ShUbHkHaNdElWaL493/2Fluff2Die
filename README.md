@@ -8,7 +8,7 @@ Written in C++17 with SDL3 (SDL_GPU) and CMake. It builds and runs natively on L
 
 ## Prerequisites
 
-Third-party libraries (SDL3, GLM, GoogleTest) are downloaded and built by CMake on first configure, so only a toolchain is needed.
+Third-party libraries (SDL3, GLM, Dear ImGui, GoogleTest) are downloaded and built by CMake on first configure, so only a toolchain is needed.
 
 **Linux (Ubuntu 24.04 / Debian)**
 
@@ -16,12 +16,15 @@ Third-party libraries (SDL3, GLM, GoogleTest) are downloaded and built by CMake 
 sudo apt install build-essential cmake ninja-build git pkg-config \
     libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxfixes-dev \
     libxkbcommon-dev libwayland-dev wayland-protocols libegl-dev libdrm-dev libgbm-dev \
-    libudev-dev libdbus-1-dev libasound2-dev libpulse-dev libpipewire-0.3-dev libvulkan-dev
+    libudev-dev libdbus-1-dev libasound2-dev libpulse-dev libpipewire-0.3-dev libvulkan-dev \
+    glslc mesa-vulkan-drivers
 ```
 
-**Windows 10/11:** Visual Studio 2022 with the "Desktop development with C++" workload (it includes CMake and Ninja). Run the commands below from an **x64 Native Tools Command Prompt for VS 2022**.
+**Windows 10/11:** Visual Studio 2022 with the "Desktop development with C++" workload (it includes CMake and Ninja). Also install the [Vulkan SDK](https://vulkan.lunarg.com) (it provides `glslc`, the shader compiler) and open a new shell. Run the commands below from an **x64 Native Tools Command Prompt for VS 2022**.
 
-**macOS:** Xcode Command Line Tools, then `brew install cmake ninja`.
+**macOS:** Xcode Command Line Tools, then `brew install cmake ninja shaderc`. The renderer uses Vulkan on every OS, so macOS needs MoltenVK, which is not set up yet.
+
+The renderer needs a Vulkan driver. The log shows which GPU was picked (`GPU: backend=vulkan device=...`); a `llvmpipe`/`lavapipe` device means software rendering and a warning is logged. On a hybrid Intel + NVIDIA laptop (PRIME on-demand) NVIDIA's driver cannot present to a desktop that runs on the Intel GPU: start the game with `__NV_PRIME_RENDER_OFFLOAD=1 __VK_LAYER_NV_optimus=NVIDIA_only`, or pick the Intel driver with `VK_DRIVER_FILES=/usr/share/vulkan/icd.d/intel_icd.json`.
 
 CMake 3.24 or newer is required.
 
@@ -31,7 +34,7 @@ CMake 3.24 or newer is required.
 cmake --preset debug          # configure (first run downloads and builds SDL3)
 cmake --build --preset debug  # build game + tests (also checks module layering)
 ctest --preset debug          # run every test in tests/
-./build/debug/bin/2Fluff2Die  # run the game (Windows: build\debug\bin\2Fluff2Die.exe)
+./build/debug/bin/2Fluff2Die  # run the game (Windows: build\debug\bin\2Fluff2Die.exe); F1 shows/hides the debug overlay
 ```
 
 Use `release` instead of `debug` for an optimized build. Debug builds on Linux/macOS run with AddressSanitizer and UBSan.

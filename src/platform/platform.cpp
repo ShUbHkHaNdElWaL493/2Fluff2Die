@@ -120,13 +120,17 @@ namespace ns_2f2d
         SDL_Event event{};
         while (SDL_PollEvent(&event))
         {
+            const bool observer_wants_keyboard = event_observer && event_observer(event);
             switch (event.type)
             {
                 case SDL_EVENT_QUIT:
                 case SDL_EVENT_WINDOW_CLOSE_REQUESTED: result.quit = true; break;
                 case SDL_EVENT_KEY_DOWN:
                 case SDL_EVENT_KEY_UP:
-                    if (!event.key.repeat) mapper.onKey(event.key.scancode, event.key.down);
+                    if (!event.key.repeat && (!observer_wants_keyboard || !event.key.down))
+                    {
+                        mapper.onKey(event.key.scancode, event.key.down);
+                    }
                     break;
                 case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
                 case SDL_EVENT_GAMEPAD_BUTTON_UP:
@@ -157,6 +161,11 @@ namespace ns_2f2d
     void Platform::setInputMap(InputMap input_map)
     {
         mapper.setMap(std::move(input_map));
+    }
+
+    void Platform::setEventObserver(EventObserver observer)
+    {
+        event_observer = std::move(observer);
     }
 
     SDL_Window* Platform::window() const

@@ -20,6 +20,7 @@ env:
     libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxfixes-dev
     libxkbcommon-dev libwayland-dev wayland-protocols libegl-dev libdrm-dev libgbm-dev
     libudev-dev libdbus-1-dev libasound2-dev libpulse-dev libpipewire-0.3-dev libvulkan-dev
+    glslc mesa-vulkan-drivers
 
 jobs:
   build-and-test:
@@ -51,6 +52,15 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends $LINUX_PACKAGES
 
+      - name: Install the Vulkan SDK (glslc shader compiler)
+        if: runner.os == 'Windows'
+        uses: jakoch/install-vulkan-sdk-action@v1
+        with:
+          vulkan_version: 1.4.309.0
+          install_runtime: false
+          cache: true
+          stripdown: true
+
       - name: Set up MSVC environment
         if: runner.os == 'Windows'
         uses: ilammy/msvc-dev-cmd@v1
@@ -66,8 +76,23 @@ jobs:
       - name: Run tests
         run: ctest --preset debug --output-on-failure
 
-      - name: Smoke run
-        run: ./build/debug/bin/${{ matrix.exe }}
+      # Linux: a real render through lavapipe (software Vulkan) into SDL's headless "offscreen" window.
+      - name: Smoke run (Linux)
+        if: runner.os == 'Linux'
+        run: ./build/debug/bin/${{ matrix.exe }} --frames=300 --window.video_driver=offscreen
+
+      # Windows runners have no Vulkan GPU: exit code 2 means "no GPU device", which is expected here.
+      - name: Smoke run (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          set +e
+          ./build/debug/bin/${{ matrix.exe }} --frames=300
+          code=$?
+          if [ "$code" -eq 2 ]; then
+            echo "::warning::No Vulkan GPU on this runner; the GPU smoke run was skipped"
+          elif [ "$code" -ne 0 ]; then
+            exit "$code"
+          fi
 
       - name: Upload logs on failure
         if: failure()

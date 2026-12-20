@@ -1,9 +1,11 @@
 #pragma once
 
+#include <functional>
 #include <memory>
 #include <string>
 #include <unordered_map>
 
+#include <SDL3/SDL_events.h>
 #include <SDL3/SDL_video.h>
 
 #include "core/config.hpp"
@@ -43,6 +45,11 @@ namespace ns_2f2d
             int height = 0;
     };
 
+    // Sees every SDL event before the platform handles it (the debug UI uses it). Return true to say
+    // "I want the keyboard": key-down events are then not mapped to actions. Key-up events always are,
+    // so no action stays held after the observer takes over.
+    using EventObserver = std::function<bool(const SDL_Event&)>;
+
     /**
      * The OS side of the game: SDL, one window, gamepads, and the input mapper.
      *
@@ -79,6 +86,9 @@ namespace ns_2f2d
 
             void setInputMap(InputMap input_map);
 
+            // An empty function removes the observer
+            void setEventObserver(EventObserver observer);
+
             SDL_Window* window() const;
             WindowSize windowSize() const;
             WindowSize pixelSize() const;
@@ -96,5 +106,6 @@ namespace ns_2f2d
             bool gamepad_started = false;
             std::unordered_map<SDL_JoystickID, SDL_Gamepad*> gamepads;
             InputMapper mapper;
+            EventObserver event_observer;
     };
 } // namespace ns_2f2d

@@ -54,7 +54,28 @@ FetchContent_Declare(
     SYSTEM
 )
 
-FetchContent_MakeAvailable(SDL3 glm googletest)
+# Dear ImGui has no CMakeLists of its own: only the sources are fetched, imgui is built below
+FetchContent_Declare(
+    imgui
+    GIT_REPOSITORY https://github.com/ocornut/imgui.git
+    GIT_TAG        v1.93.1
+    GIT_SHALLOW    TRUE
+    SYSTEM
+)
+
+FetchContent_MakeAvailable(SDL3 glm googletest imgui)
+
+# imgui: core + the SDL3 platform and SDL_GPU renderer backends. A SYSTEM target, so its
+# warnings never reach -Werror; it does not link f2d_options.
+add_library(imgui STATIC
+    ${imgui_SOURCE_DIR}/imgui.cpp
+    ${imgui_SOURCE_DIR}/imgui_draw.cpp
+    ${imgui_SOURCE_DIR}/imgui_tables.cpp
+    ${imgui_SOURCE_DIR}/imgui_widgets.cpp
+    ${imgui_SOURCE_DIR}/backends/imgui_impl_sdl3.cpp
+    ${imgui_SOURCE_DIR}/backends/imgui_impl_sdlgpu3.cpp)
+target_include_directories(imgui SYSTEM PUBLIC ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends)
+target_link_libraries(imgui PUBLIC SDL3::SDL3)
 
 # ---------------------------------------------------------------------------
 # Shared build settings for every f2d target
@@ -97,14 +118,19 @@ endif()
 #   data      -> core
 #   sim       -> core, data    (no SDL, no GPU)
 #   render    -> core, platform
-#   audio, debug_ui            (leaves)
+#   debug_ui  -> render        (Dear ImGui overlay)
+#   audio                      (leaf)
 #   game      -> everything    (executable)
 # ---------------------------------------------------------------------------
 include(cmake/F2DModules.cmake)
+include(cmake/Shaders.cmake)
 
 f2d_add_module(logger)
 f2d_add_module(core DEPS logger LIBS glm::glm)
 f2d_add_module(platform DEPS core LIBS SDL3::SDL3)
+f2d_add_module(render DEPS platform LIBS SDL3::SDL3)
+f2d_compile_shaders(f2d_render sprite.vert sprite.frag)
+f2d_add_module(debug_ui DEPS render LIBS imgui)
 
 f2d_add_layer_check()
 
@@ -112,18 +138,24 @@ f2d_add_layer_check()
 # Game executable
 # ---------------------------------------------------------------------------
 add_executable(${PROJECT_NAME} src/main.cpp)
-target_link_libraries(${PROJECT_NAME} PRIVATE f2d::logger f2d::core f2d::platform SDL3::SDL3 glm::glm)
+target_link_libraries(${PROJECT_NAME} PRIVATE f2d::logger f2d::core f2d::platform f2d::render f2d::debug_ui SDL3::SDL3 glm::glm)
+
+# Third-party leaks that LeakSanitizer would otherwise report (see the file); sanitizer builds only
+if(NOT MSVC AND F2D_SANITIZERS)
+    set(F2D_LSAN_SUPPRESSIONS $<$<CONFIG:Debug>:${CMAKE_SOURCE_DIR}/sanitizers/lsan_suppressions.cpp>)
+    target_sources(${PROJECT_NAME} PRIVATE ${F2D_LSAN_SUPPRESSIONS})
+endif()
 
 # ---------------------------------------------------------------------------
-# Tests: headless, no window or GPU.  ctest --preset debug
+# Tests: window and GPU tests skip themselves when none is available.  ctest --preset debug
 # ---------------------------------------------------------------------------
 enable_testing()
 file(GLOB_RECURSE F2D_TEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/tests/*.cpp")
 add_executable(f2d_tests ${F2D_TEST_SOURCES})
-target_link_libraries(f2d_tests PRIVATE f2d::logger f2d::core f2d::platform GTest::gtest_main)
+target_link_libraries(f2d_tests PRIVATE f2d::logger f2d::core f2d::platform f2d::render f2d::debug_ui GTest::gtest_main)
+if(NOT MSVC AND F2D_SANITIZERS)
+    target_sources(f2d_tests PRIVATE ${F2D_LSAN_SUPPRESSIONS})
+endif()
 # Register every GoogleTest TEST as its own ctest test
 include(GoogleTest)
 gtest_discover_tests(f2d_tests WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
-
-# Shaders: HLSL sources compiled offline to SPIR-V / DXIL / MSL with
-# SDL_shadercross. This step is added with the renderer system.
