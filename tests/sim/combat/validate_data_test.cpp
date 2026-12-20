@@ -3,6 +3,7 @@
 #include "data/catalog.hpp"
 #include "sim/combat/move_table.hpp"
 #include "sim/director/arena_table.hpp"
+#include "sim/run/district_graph.hpp"
 
 using namespace ns_2f2d;
 
@@ -13,6 +14,7 @@ TEST(ValidateDataTest, ShippedDataLoadsWithoutErrors)
     Catalog catalog;
     registerCombatTables(catalog);
     registerDirectorTables(catalog);
+    registerRunTables(catalog);
     DataErrors errors;
     EXPECT_TRUE(catalog.load(F2D_DATA_DIR, errors));
     for (const DataError& error : errors.items())
@@ -42,6 +44,7 @@ TEST(ValidateDataTest, TheAlleyArenaIsSortedAndItsEnemiesExist)
     Catalog catalog;
     registerCombatTables(catalog);
     registerDirectorTables(catalog);
+    registerRunTables(catalog);
     DataErrors errors;
     ASSERT_TRUE(catalog.load(F2D_DATA_DIR, errors));
     const IdTable<ArenaTag>& arenas = catalog.table<ArenaTag>();
@@ -55,4 +58,24 @@ TEST(ValidateDataTest, TheAlleyArenaIsSortedAndItsEnemiesExist)
     const IdTable<ArchetypeTag>& archetypes = catalog.table<ArchetypeTag>();
     EXPECT_NE(archetypes.get(archetypes.find("grunt")), nullptr);
     EXPECT_NE(archetypes.get(archetypes.find("brute")), nullptr);
+}
+
+TEST(ValidateDataTest, TheShippedDistrictGeneratesValidGraphs)
+{
+    Catalog catalog;
+    registerCombatTables(catalog);
+    registerDirectorTables(catalog);
+    registerRunTables(catalog);
+    DataErrors errors;
+    ASSERT_TRUE(catalog.load(F2D_DATA_DIR, errors));
+    const IdTable<DistrictTag>& districts = catalog.table<DistrictTag>();
+    const IdTable<RoomTypeTag>& types = catalog.table<RoomTypeTag>();
+    const DistrictDef* district = districts.get(districts.find("back_alleys"));
+    ASSERT_NE(district, nullptr);
+    for (std::uint64_t seed = 0; seed < 200; ++seed)
+    {
+        const GenerationResult result = generateDistrict(seed, *district, types);
+        EXPECT_TRUE(result.valid) << "seed " << seed;
+        EXPECT_TRUE(validateDistrict(result.graph, types).empty());
+    }
 }

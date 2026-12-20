@@ -1,13 +1,15 @@
-// Demo: a window, a real GPU named in the log, and Bucky moving, jumping and fighting waves of
-// standing enemies along a scrolling arena with solid pillars, driven by the sim (World,
-// physics, combat, director) and drawn from its interpolated snapshot. Moves, enemies and the
-// arena are read from data/.
+// Demo: a window, a real GPU named in the log, and a short run: Bucky fights waves of standing
+// enemies room by room along a district graph, picking his route at the exit markers. Driven by
+// the sim (World, physics, combat, director, run) and drawn from its interpolated snapshot.
+// Moves, enemies, arenas, room types and the district are read from data/.
 // This becomes the thin entry point of the `game` module.
 #include <SDL3/SDL_timer.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <memory>
+#include <string>
 
 #include "core/clock.hpp"
 #include "core/config.hpp"
@@ -21,6 +23,7 @@
 #include "sim/combat/combat.hpp"
 #include "sim/director/director.hpp"
 #include "sim/physics/physics.hpp"
+#include "sim/run/run.hpp"
 #include "sim/world/render_snapshot.hpp"
 #include "sim/world/world.hpp"
 
@@ -84,32 +87,81 @@ namespace
         return image;
     }
 
-    // The scene: solid pillars (immovable actors) along the strip, and Bucky at the arena's start.
-    // The enemies come from the Director.
-    void buildScene(World& world, const IdTable<MoveTag>& moves, const Vec2& player_start)
+    // Bucky as the run's player prototype; each room places a copy at its start
+    Actor makeBucky(const IdTable<MoveTag>& moves)
     {
-        // Scenery at different depths, so the depth sort is visible
-        for (int i = -3; i <= 3; ++i)
-        {
-            Actor pillar;
-            pillar.sprite = SPRITE_PILLAR;
-            pillar.ground = {static_cast<float>(i) * 380.0F + 60.0F, (i % 2 == 0 ? -1.0F : 1.0F) * 150.0F};
-            pillar.radius = 22.0F;
-            pillar.mass = 0.0F;
-            world.spawn(pillar);
-        }
-
         Actor bucky;
         bucky.team = Team::PLAYER;
         bucky.sprite = SPRITE_BUCKY;
-        bucky.ground = player_start;
         bucky.radius = 18.0F;
         bucky.combat.present = true;
         bucky.combat.hp = BUCKY_HP;
         bucky.combat.max_hp = BUCKY_HP;
         bucky.combat.light_move = moves.find("bucky_light");
         bucky.combat.heavy_move = moves.find("bucky_heavy");
-        world.player = world.spawn(bucky);
+        return bucky;
+    }
+
+    // Solid pillars (immovable actors) along the strip, at different depths so the depth sort is visible.
+    // Kept clear of the player's start and the exit markers at the right edge.
+    void spawnDecor(World& world, const ArenaDef& arena)
+    {
+        const float first = arena.bounds_min.x + 300.0F;
+        const float last = arena.bounds_max.x - 250.0F;
+        int i = 0;
+        for (float x = first; x <= last; x += 380.0F, ++i)
+        {
+            Actor pillar;
+            pillar.sprite = SPRITE_PILLAR;
+            pillar.ground = {x, (i % 2 == 0 ? -1.0F : 1.0F) * 150.0F};
+            pillar.radius = 22.0F;
+            pillar.mass = 0.0F;
+            world.spawn(pillar);
+        }
+    }
+
+    const char* roomModeName(RoomMode mode)
+    {
+        switch (mode)
+        {
+            case RoomMode::STANDARD_ARENA: return "standard arena";
+            case RoomMode::MINI_BOSS: return "mini-boss (placeholder)";
+            case RoomMode::DUEL: return "syndicate duel (placeholder)";
+            case RoomMode::MARKET: return "black market (placeholder)";
+            case RoomMode::ROOST: return "healing roost";
+        }
+        return "?";
+    }
+
+    Vec4 roomModeColor(RoomMode mode)
+    {
+        switch (mode)
+        {
+            case RoomMode::STANDARD_ARENA: return {0.9F, 0.9F, 0.9F, 1.0F};
+            case RoomMode::MINI_BOSS: return {0.9F, 0.5F, 0.1F, 1.0F};
+            case RoomMode::DUEL: return {0.9F, 0.15F, 0.15F, 1.0F};
+            case RoomMode::MARKET: return {0.7F, 0.3F, 0.9F, 1.0F};
+            case RoomMode::ROOST: return {0.3F, 0.9F, 0.4F, 1.0F};
+        }
+        return {1.0F, 1.0F, 1.0F, 1.0F};
+    }
+
+    // Routing markers: a tall coloured bar per exit, in the colour of the room it leads to
+    void addMarkers(SpriteBatch& batch, const Camera2D& camera, const Textures& textures, const Run& run,
+                    const IdTable<RoomTypeTag>& room_types)
+    {
+        if (run.phase != RoomPhase::EXIT_SELECT && run.phase != RoomPhase::TRANSITION) return;
+        for (std::size_t i = 0; i < run.marker_count; ++i)
+        {
+            const RoomTypeDef* type = room_types.get(run.markers[i].type);
+            SpriteDraw bar;
+            bar.texture = textures.white;
+            bar.position = camera.groundToWorld(run.markers[i].ground.x, run.markers[i].ground.y);
+            bar.size = {28.0F, 90.0F};
+            bar.tint = type != nullptr ? roomModeColor(type->mode) : Vec4{1.0F, 1.0F, 1.0F, 1.0F};
+            bar.depth = run.markers[i].ground.y - 1.0F;
+            batch.add(bar);
+        }
     }
 
     // Camera follows the player along the strip; a fight lock keeps the view inside its window
@@ -269,6 +321,7 @@ int main(int argc, char** argv)
     Catalog catalog;
     registerCombatTables(catalog);
     registerDirectorTables(catalog);
+    registerRunTables(catalog);
     {
         DataErrors data_errors;
         if (!catalog.load(config.getString("data.root", F2D_DATA_DIR), data_errors))
@@ -278,10 +331,10 @@ int main(int argc, char** argv)
         }
     }
     const IdTable<MoveTag>& moves = catalog.table<MoveTag>();
-    const DirectorTables director_tables{catalog.table<ArenaTag>(), catalog.table<ArchetypeTag>()};
-    const ArenaId arena_id = catalog.table<ArenaTag>().find("alley");
-    const ArenaDef* arena = catalog.table<ArenaTag>().get(arena_id);
-    if (arena == nullptr) LOG_WARN("Arena 'alley' not found: no enemies will spawn");
+    const RunTables run_tables{catalog.table<RoomTypeTag>(), catalog.table<DistrictTag>(), catalog.table<ArenaTag>(),
+                               catalog.table<ArchetypeTag>()};
+    const DistrictId district = catalog.table<DistrictTag>().find("back_alleys");
+    if (!district.valid()) LOG_WARN("District 'back_alleys' not found: the run cannot start");
 
     const int max_frames = config.getInt("frames", 0); // 0 = run until the window is closed
     Camera2D camera;
@@ -289,10 +342,14 @@ int main(int argc, char** argv)
     FixedStepClock clock;
     Stopwatch frame_timer;
     World world;
-    Director director;
-    startArena(world, director, director_tables, arena_id);
-    if (arena == nullptr) world.bounds = {{-560.0F, -200.0F}, {560.0F, 200.0F}};
-    buildScene(world, moves, arena != nullptr ? arena->player_start : Vec2{-400.0F, 0.0F});
+    Run run;
+    const RunSettings run_settings;
+    std::uint64_t run_seed = static_cast<std::uint64_t>(std::max(config.getInt("run.seed", 1), 0));
+    const Actor bucky_proto = makeBucky(moves);
+    std::uint32_t decor_serial = 0;
+    RoomPhase logged_phase = RoomPhase::ENDED;
+    int logged_scraps = 0;
+    startRun(world, run, run_tables, district, run_seed, bucky_proto, run_settings);
     const PhysicsSettings physics;
     const CombatSettings combat;
     const DirectorSettings director_settings;
@@ -344,14 +401,51 @@ int main(int argc, char** argv)
                 LOG_INFO("Hit: " << moves.nameOf(hit.move) << " for " << hit.damage
                                  << (hit.absorbed ? " (armor)" : ""));
             }
-            updateDirector(world, director, director_tables, director_settings);
+            updateRun(world, run, run_tables, run_settings, director_settings);
             for (const EncounterStarted& event : world.events.encounters_started)
                 LOG_INFO("Encounter " << event.encounter + 1 << " started");
             for (const WaveStarted& event : world.events.waves_started)
                 LOG_INFO("Wave " << event.wave + 1 << " started");
             for (const EncounterCleared& event : world.events.encounters_cleared)
                 LOG_INFO("Encounter " << event.encounter + 1 << " cleared");
-            if (world.events.arenas_cleared.size() > 0) LOG_INFO("Arena cleared");
+
+            // A new room was loaded (the world was reset): build its decor and say where we are
+            if (run.room_serial != decor_serial && run.phase != RoomPhase::ENDED)
+            {
+                decor_serial = run.room_serial;
+                if (const ArenaDef* room_arena = run_tables.arenas.get(run.room_arena)) spawnDecor(world, *room_arena);
+                const GraphNode& node = run.state.graph.nodes[static_cast<std::size_t>(run.state.current_node)];
+                LOG_INFO("Room " << run.state.rooms_cleared + 1 << ": " << roomModeName(run.room_mode) << " on '"
+                                 << run_tables.arenas.nameOf(node.arena) << "' (hp " << run.state.hp << ", scraps "
+                                 << run.state.scraps << ")");
+            }
+            if (run.phase != logged_phase)
+            {
+                logged_phase = run.phase;
+                if (run.phase == RoomPhase::EXIT_SELECT)
+                {
+                    std::string exits;
+                    for (std::size_t m = 0; m < run.marker_count; ++m)
+                    {
+                        const RoomTypeDef* type = run_tables.room_types.get(run.markers[m].type);
+                        exits += (m > 0 ? ", " : "") + std::string(type != nullptr ? roomModeName(type->mode) : "?");
+                    }
+                    LOG_INFO("Room cleared. Exits: " << exits);
+                }
+            }
+            if (run.state.scraps != logged_scraps)
+            {
+                logged_scraps = run.state.scraps;
+                LOG_INFO("Scraps: " << logged_scraps);
+            }
+            if (run.phase == RoomPhase::ENDED)
+            {
+                LOG_INFO((run.result == RunResult::VICTORY ? "Run won" : "Run lost"));
+                ++run_seed;
+                startRun(world, run, run_tables, district, run_seed, bucky_proto, run_settings);
+                logged_phase = RoomPhase::ENDED;
+                logged_scraps = 0;
+            }
             snapshots.capture(world);
             world.endTick();
         }
@@ -361,9 +455,10 @@ int main(int argc, char** argv)
             camera.setViewport(renderer->targetSize().width, renderer->targetSize().height);
             batch.clear();
             snapshots.interpolated(static_cast<float>(clock.alpha()), *drawn);
-            followPlayer(camera, *drawn, director, arena);
+            followPlayer(camera, *drawn, run.director, run_tables.arenas.get(run.room_arena));
             addSprites(batch, camera, textures, *drawn);
-            addGates(batch, camera, textures, director);
+            addGates(batch, camera, textures, run.director);
+            addMarkers(batch, camera, textures, run, run_tables.room_types);
             renderer->drawSprites(camera, batch);
             if (debug_ui)
             {

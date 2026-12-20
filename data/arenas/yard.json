@@ -1,0 +1,34 @@
+[
+  {
+    "id": "yard",
+    "bounds": { "min": { "x": -700, "z": -200 }, "max": { "x": 700, "z": 200 } },
+    "player_start": { "x": -600, "z": 0 },
+    "spawn_points": [
+      { "name": "gate_a", "x": 100, "z": -70 },
+      { "name": "gate_b", "x": 250, "z": 70 }
+    ],
+    "encounters": [
+      {
+        "x": -200,
+        "trigger": { "type": "x" },
+        "lock": { "min_x": -500, "max_x": 450 },
+        "waves": [
+          {
+            "budget": 3,
+            "entries": [ { "archetype": "grunt" } ],
+            "spawn_points": [ "gate_a", "gate_b" ],
+            "delay": { "min": 0, "max": 30 },
+            "breather": 45
+          },
+          {
+            "budget": 4,
+            "entries": [ { "archetype": "grunt" }, { "archetype": "brute", "max": 1 } ],
+            "spawn_points": [ "gate_a", "gate_b" ],
+            "delay": { "min": 0, "max": 40 },
+            "breather": 0
+          }
+        ]
+      }
+    ]
+  }
+]

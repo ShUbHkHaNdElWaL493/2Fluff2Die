@@ -427,6 +427,8 @@ Each room type is a **room mode** — an interchangeable implementation over the
 
 Transition rules: modes swap **only** during a transition; **RunState is the sole carrier** between rooms (HP, Scraps, upgrades, style and Rage meters); all room-local state (triggers, live enemies, pools) is discarded. Preload the next room’s assets while the player is in Exit Select so the fade is short.
 
+**As built (`sim/run`):** seeds derive with an integer-only splitmix64 (`deriveSeed`): run seed, district seed, one sub-seed per generation attempt and one per room node. A generated graph is checked against the hard rules (entry is one Standard room, the last layer is one Duel and only there, a Market before the Duel, no Market after a Market, per-layer type limits, every room reachable and leading on); a failing graph is rerolled from the next attempt seed, up to 32 times, never patched. Room types and districts are JSON (`data/room_types`, `data/districts`). The room flow is Intro, Active, Exit Select, Transition (loading is instant in the sim). Routing markers are the successors of the current room, standing at the arena's right edge; walking into one picks it. Standard Arena rooms run the Director; the Roost heals on entry; Market, Mini-boss and Duel are placeholders that open the exit after the intro. The ledger is filled during the run and is committed to a profile by the meta step.
+
 ### 4.3 Data architecture: permanent versus session currencies
 
 | Store | Lifetime | Contents |

@@ -89,6 +89,22 @@ namespace ns_2f2d
     {
     };
 
+    // Run flow outputs (sim/run); `node` is a district graph node index
+    struct RoomEntered
+    {
+            std::uint32_t node = 0;
+    };
+
+    struct RoomCleared
+    {
+            std::uint32_t node = 0;
+    };
+
+    struct RunEnded
+    {
+            bool victory = false;
+    };
+
     // The walkable area on the ground plane (x, z). Actors stay inside it, shrunk by their radius.
     struct GroundBounds
     {
@@ -114,6 +130,9 @@ namespace ns_2f2d
             EventQueue<WaveStarted, MAX_DIRECTOR_EVENTS> waves_started;
             EventQueue<EncounterCleared, MAX_DIRECTOR_EVENTS> encounters_cleared;
             EventQueue<ArenaCleared, MAX_DIRECTOR_EVENTS> arenas_cleared;
+            EventQueue<RoomEntered, MAX_DIRECTOR_EVENTS> rooms_entered;
+            EventQueue<RoomCleared, MAX_DIRECTOR_EVENTS> rooms_cleared;
+            EventQueue<RunEnded, MAX_DIRECTOR_EVENTS> run_ended;
 
             void clear()
             {
@@ -129,6 +148,9 @@ namespace ns_2f2d
                 waves_started.clear();
                 encounters_cleared.clear();
                 arenas_cleared.clear();
+                rooms_entered.clear();
+                rooms_cleared.clear();
+                run_ended.clear();
             }
     };
 
