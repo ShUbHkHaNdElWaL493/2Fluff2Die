@@ -150,7 +150,7 @@ f2d_add_layer_check()
 # Game executable
 # ---------------------------------------------------------------------------
 add_executable(${PROJECT_NAME} src/main.cpp)
-target_link_libraries(${PROJECT_NAME} PRIVATE f2d::logger f2d::core f2d::platform f2d::render f2d::debug_ui SDL3::SDL3 glm::glm)
+target_link_libraries(${PROJECT_NAME} PRIVATE f2d::logger f2d::core f2d::sim f2d::platform f2d::render f2d::debug_ui SDL3::SDL3 glm::glm)
 
 # Third-party leaks that LeakSanitizer would otherwise report (see the file); sanitizer builds only
 if(NOT MSVC AND F2D_SANITIZERS)

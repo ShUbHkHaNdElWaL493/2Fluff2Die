@@ -44,6 +44,7 @@ namespace ns_2f2d
     {
         actors.clear();
         events.clear();
+        bounds = GroundBounds{};
         player = ActorHandle{};
         tick = 0;
         rng.seed(seed);

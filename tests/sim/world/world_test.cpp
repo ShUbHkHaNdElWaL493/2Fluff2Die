@@ -212,3 +212,31 @@ TEST(WorldTest, TheSameSeedGivesTheSameRandomSequence)
     EXPECT_EQ(a.rng.nextU32(), b.rng.nextU32());
     EXPECT_NE(World(7).rng.nextU32(), c.rng.nextU32());
 }
+
+TEST(WorldTest, EndTickAlsoClearsLandedEvents)
+{
+    World world;
+    world.events.landed.push(ns_2f2d::Landed{ActorHandle{}});
+    world.endTick();
+    EXPECT_TRUE(world.events.landed.empty());
+}
+
+TEST(WorldTest, BoundsDefaultToEffectivelyUnboundedAndResetRestoresThat)
+{
+    World world;
+    EXPECT_LT(world.bounds.min.x, -1.0e5F);
+    EXPECT_GT(world.bounds.max.y, 1.0e5F);
+    world.bounds = {{-10.0F, -10.0F}, {10.0F, 10.0F}};
+    world.reset(1);
+    EXPECT_LT(world.bounds.min.x, -1.0e5F);
+}
+
+TEST(WorldTest, NewActorsDefaultToNoIntentAndNoJump)
+{
+    const Actor actor;
+    EXPECT_EQ(actor.intent.move, Vec2(0.0F, 0.0F));
+    EXPECT_FALSE(actor.intent.jump);
+    EXPECT_EQ(actor.jump_total, 0);
+    EXPECT_TRUE(actor.solid);
+    EXPECT_GT(actor.mass, 0.0F);
+}

@@ -219,6 +219,7 @@ Implementation notes (conceptual):
 
 - **Z speed is slower than X speed** by a lane-speed factor — the classic beat-’em-up trick that sells perspective.
 - Normalize diagonal input so diagonals are not faster.
+- **Air control is applied through the intent, not in ground physics.** Ground physics never reads height or band (rule 2), so while an actor is airborne the locomotion FSM scales its intent before physics runs.
 - Sub-step movement if speed per tick could exceed an actor’s radius (prevents tunneling).
 - Arena bounds are a short list of convex polygons or boxes; the sweep along X is natural because arenas are horizontal.
 - Actor counts are small (under about 40), so a simple sort-and-sweep or even brute force is acceptable early. Do not over-engineer broadphase.

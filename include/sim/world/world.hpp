@@ -24,16 +24,31 @@ namespace ns_2f2d
             Team team = Team::NEUTRAL;
     };
 
+    // An actor's jump ended and it is back on the ground (the locomotion FSM consumes this)
+    struct Landed
+    {
+            ActorHandle actor;
+    };
+
+    // The walkable area on the ground plane (x, z). Actors stay inside it, shrunk by their radius.
+    struct GroundBounds
+    {
+            Vec2 min{-1.0e6F, -1.0e6F};
+            Vec2 max{1.0e6F, 1.0e6F};
+    };
+
     // One typed queue per event type (ARCHITECTURE "Events"); later systems add theirs here
     struct WorldEvents
     {
             EventQueue<ActorSpawned, MAX_ACTORS> spawned;
             EventQueue<ActorDespawned, MAX_ACTORS> despawned;
+            EventQueue<Landed, MAX_ACTORS> landed;
 
             void clear()
             {
                 spawned.clear();
                 despawned.clear();
+                landed.clear();
             }
     };
 
@@ -51,7 +66,8 @@ namespace ns_2f2d
             Pool<Actor, MAX_ACTORS, ActorTag> actors;
             Pcg32 rng;
             WorldEvents events;
-            ActorHandle player; // invalid until the game sets it; cleared when that actor despawns
+            GroundBounds bounds; // set by the room; reset() makes it unbounded again
+            ActorHandle player;  // invalid until the game sets it; cleared when that actor despawns
             std::uint64_t tick = 0;
 
             // Adds an actor (its previous pose is set to its pose). Invalid handle if the pool is full.
