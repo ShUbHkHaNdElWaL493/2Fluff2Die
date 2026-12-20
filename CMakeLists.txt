@@ -104,6 +104,7 @@ include(cmake/F2DModules.cmake)
 
 f2d_add_module(logger)
 f2d_add_module(core DEPS logger LIBS glm::glm)
+f2d_add_module(platform DEPS core LIBS SDL3::SDL3)
 
 f2d_add_layer_check()
 
@@ -111,7 +112,7 @@ f2d_add_layer_check()
 # Game executable
 # ---------------------------------------------------------------------------
 add_executable(${PROJECT_NAME} src/main.cpp)
-target_link_libraries(${PROJECT_NAME} PRIVATE f2d::logger f2d::core SDL3::SDL3 glm::glm)
+target_link_libraries(${PROJECT_NAME} PRIVATE f2d::logger f2d::core f2d::platform SDL3::SDL3 glm::glm)
 
 # ---------------------------------------------------------------------------
 # Tests: headless, no window or GPU.  ctest --preset debug
@@ -119,7 +120,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE f2d::logger f2d::core SDL3::SDL3 g
 enable_testing()
 file(GLOB_RECURSE F2D_TEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/tests/*.cpp")
 add_executable(f2d_tests ${F2D_TEST_SOURCES})
-target_link_libraries(f2d_tests PRIVATE f2d::logger f2d::core GTest::gtest_main)
+target_link_libraries(f2d_tests PRIVATE f2d::logger f2d::core f2d::platform GTest::gtest_main)
 # Register every GoogleTest TEST as its own ctest test
 include(GoogleTest)
 gtest_discover_tests(f2d_tests WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
