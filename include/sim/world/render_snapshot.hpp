@@ -24,6 +24,7 @@ namespace ns_2f2d
             Facing facing = Facing::RIGHT;
             Vec4 tint{1.0F, 1.0F, 1.0F, 1.0F};
             bool flash = false;
+            float health = -1.0F; // hp / max_hp, or -1 for an actor that takes no part in combat
     };
 
     // Plain data, fixed size, no allocation. Actors are in pool slot order.

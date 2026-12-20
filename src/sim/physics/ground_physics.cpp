@@ -87,8 +87,11 @@ namespace ns_2f2d
         world.forEachActor(
             [&](ActorHandle, Actor& actor)
             {
-                updateVelocity(actor, settings, dt);
-                fastest = std::max(fastest, glm::length(actor.velocity));
+                if (!actor.frozen)
+                {
+                    updateVelocity(actor, settings, dt);
+                    fastest = std::max(fastest, glm::length(actor.velocity));
+                }
                 bodies[count++] = &actor;
             });
 
@@ -101,7 +104,7 @@ namespace ns_2f2d
         {
             for (std::size_t i = 0; i < count; ++i)
             {
-                bodies[i]->ground += bodies[i]->velocity * sub_dt;
+                if (!bodies[i]->frozen) bodies[i]->ground += bodies[i]->velocity * sub_dt;
             }
             for (int pass = 0; pass < RELAX_PASSES; ++pass)
             {

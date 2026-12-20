@@ -1,0 +1,43 @@
+[
+  {
+    "id": "bucky_light",
+    "startup": 4,
+    "active": 3,
+    "recovery": 9,
+    "damage": 6,
+    "hitstun": 14,
+    "hitstop_attacker": 4,
+    "hitstop_defender": 5,
+    "knockback": { "x": 420, "z": 0 },
+    "hitboxes": [
+      {
+        "first": 4,
+        "last": 6,
+        "offset": { "x": 36, "z": 0 },
+        "half": { "x": 30, "z": 22 },
+        "bands": ["ground", "low_air"]
+      }
+    ]
+  },
+  {
+    "id": "bucky_heavy",
+    "startup": 14,
+    "active": 4,
+    "recovery": 22,
+    "damage": 18,
+    "hitstun": 26,
+    "hitstop_attacker": 9,
+    "hitstop_defender": 12,
+    "knockback": { "x": 900, "z": 0 },
+    "hitboxes": [
+      {
+        "first": 14,
+        "last": 17,
+        "offset": { "x": 44, "z": 0 },
+        "half": { "x": 40, "z": 26 },
+        "bands": ["ground", "low_air"]
+      }
+    ],
+    "armor": { "first": 8, "last": 20, "hits": 1 }
+  }
+]

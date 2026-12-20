@@ -1,0 +1,50 @@
+[
+  {
+    "id": "alley",
+    "bounds": { "min": { "x": -1400, "z": -200 }, "max": { "x": 1400, "z": 200 } },
+    "player_start": { "x": -1300, "z": 0 },
+    "spawn_points": [
+      { "name": "pit_a", "x": -250, "z": -60 },
+      { "name": "pit_b", "x": -100, "z": 60 },
+      { "name": "yard_a", "x": 800, "z": -60 },
+      { "name": "yard_b", "x": 1000, "z": 60 }
+    ],
+    "encounters": [
+      {
+        "x": -500,
+        "trigger": { "type": "x" },
+        "lock": { "min_x": -900, "max_x": 100 },
+        "waves": [
+          {
+            "budget": 3,
+            "entries": [ { "archetype": "grunt" } ],
+            "spawn_points": [ "pit_a", "pit_b" ],
+            "delay": { "min": 0, "max": 30 },
+            "breather": 60
+          },
+          {
+            "budget": 5,
+            "entries": [ { "archetype": "grunt" }, { "archetype": "brute", "max": 1 } ],
+            "spawn_points": [ "pit_a", "pit_b" ],
+            "delay": { "min": 0, "max": 40 },
+            "breather": 0
+          }
+        ]
+      },
+      {
+        "x": 600,
+        "trigger": { "type": "x" },
+        "lock": { "min_x": 100, "max_x": 1100 },
+        "waves": [
+          {
+            "budget": 6,
+            "entries": [ { "archetype": "grunt" }, { "archetype": "brute", "max": 2 } ],
+            "spawn_points": [ "yard_a", "yard_b" ],
+            "delay": { "min": 0, "max": 60 },
+            "breather": 0
+          }
+        ]
+      }
+    ]
+  }
+]

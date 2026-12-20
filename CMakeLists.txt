@@ -150,6 +150,8 @@ f2d_add_layer_check()
 # Game executable
 # ---------------------------------------------------------------------------
 add_executable(${PROJECT_NAME} src/main.cpp)
+# Where the JSON data tables are read from by default (config key data.root overrides it)
+target_compile_definitions(${PROJECT_NAME} PRIVATE F2D_DATA_DIR="${CMAKE_SOURCE_DIR}/data")
 target_link_libraries(${PROJECT_NAME} PRIVATE f2d::logger f2d::core f2d::sim f2d::platform f2d::render f2d::debug_ui SDL3::SDL3 glm::glm)
 
 # Third-party leaks that LeakSanitizer would otherwise report (see the file); sanitizer builds only
@@ -165,6 +167,7 @@ enable_testing()
 file(GLOB_RECURSE F2D_TEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/tests/*.cpp")
 add_executable(f2d_tests ${F2D_TEST_SOURCES})
 target_link_libraries(f2d_tests PRIVATE f2d::logger f2d::core f2d::data f2d::sim f2d::platform f2d::render f2d::debug_ui GTest::gtest_main)
+target_compile_definitions(f2d_tests PRIVATE F2D_DATA_DIR="${CMAKE_SOURCE_DIR}/data")
 if(NOT MSVC AND F2D_SANITIZERS)
     target_sources(f2d_tests PRIVATE ${F2D_LSAN_SUPPRESSIONS})
 endif()

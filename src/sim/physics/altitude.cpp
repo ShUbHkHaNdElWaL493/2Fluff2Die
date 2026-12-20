@@ -18,6 +18,7 @@ namespace ns_2f2d
         world.forEachActor(
             [&](ActorHandle handle, Actor& actor)
             {
+                if (actor.frozen) return; // hit-stop pauses the jump timeline too
                 if (actor.jump_total == 0)
                 {
                     if (!actor.intent.jump) return;

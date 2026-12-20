@@ -30,6 +30,65 @@ namespace ns_2f2d
             ActorHandle actor;
     };
 
+    // A move connected (sim/combat). `damage` is what the defender lost; `absorbed` means hyper-armor took the hit.
+    struct HitConfirmed
+    {
+            ActorHandle attacker;
+            ActorHandle defender;
+            MoveId move;
+            int damage = 0;
+            bool absorbed = false;
+    };
+
+    struct DamageTaken
+    {
+            ActorHandle defender;
+            ActorHandle attacker;
+            int damage = 0;
+    };
+
+    // Hyper-armor soaked a hit (the Brawling meter will listen to this)
+    struct ArmorAbsorbed
+    {
+            ActorHandle defender;
+            ActorHandle attacker;
+            int hits_left = 0;
+    };
+
+    // An actor's hp reached 0 (pushed once); what happens to it is up to the game or the director
+    struct Defeated
+    {
+            ActorHandle actor;
+            ActorHandle by;
+    };
+
+    // Director input: a prop, switch or script fired trigger `id` (the game pushes it before the Director runs)
+    struct TriggerFired
+    {
+            std::uint32_t id = 0;
+    };
+
+    // Director outputs, each pushed once per occurrence (sim/director)
+    struct EncounterStarted
+    {
+            std::uint32_t encounter = 0;
+    };
+
+    struct WaveStarted
+    {
+            std::uint32_t encounter = 0;
+            std::uint32_t wave = 0;
+    };
+
+    struct EncounterCleared
+    {
+            std::uint32_t encounter = 0;
+    };
+
+    struct ArenaCleared
+    {
+    };
+
     // The walkable area on the ground plane (x, z). Actors stay inside it, shrunk by their radius.
     struct GroundBounds
     {
@@ -37,18 +96,39 @@ namespace ns_2f2d
             Vec2 max{1.0e6F, 1.0e6F};
     };
 
+    inline constexpr std::uint32_t MAX_COMBAT_EVENTS = 128;
+    inline constexpr std::uint32_t MAX_DIRECTOR_EVENTS = 16;
+
     // One typed queue per event type (ARCHITECTURE "Events"); later systems add theirs here
     struct WorldEvents
     {
             EventQueue<ActorSpawned, MAX_ACTORS> spawned;
             EventQueue<ActorDespawned, MAX_ACTORS> despawned;
             EventQueue<Landed, MAX_ACTORS> landed;
+            EventQueue<HitConfirmed, MAX_COMBAT_EVENTS> hits;
+            EventQueue<DamageTaken, MAX_COMBAT_EVENTS> damage;
+            EventQueue<ArmorAbsorbed, MAX_COMBAT_EVENTS> armor_absorbed;
+            EventQueue<Defeated, MAX_COMBAT_EVENTS> defeated;
+            EventQueue<TriggerFired, MAX_DIRECTOR_EVENTS> triggers;
+            EventQueue<EncounterStarted, MAX_DIRECTOR_EVENTS> encounters_started;
+            EventQueue<WaveStarted, MAX_DIRECTOR_EVENTS> waves_started;
+            EventQueue<EncounterCleared, MAX_DIRECTOR_EVENTS> encounters_cleared;
+            EventQueue<ArenaCleared, MAX_DIRECTOR_EVENTS> arenas_cleared;
 
             void clear()
             {
                 spawned.clear();
                 despawned.clear();
                 landed.clear();
+                hits.clear();
+                damage.clear();
+                armor_absorbed.clear();
+                defeated.clear();
+                triggers.clear();
+                encounters_started.clear();
+                waves_started.clear();
+                encounters_cleared.clear();
+                arenas_cleared.clear();
             }
     };
 

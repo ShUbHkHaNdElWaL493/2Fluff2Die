@@ -17,6 +17,11 @@ namespace ns_2f2d
                 entry.facing = actor.facing;
                 entry.tint = actor.tint;
                 entry.flash = actor.flash_ticks > 0;
+                entry.health =
+                    actor.combat.present && actor.combat.max_hp > 0
+                        ? clamp(static_cast<float>(actor.combat.hp) / static_cast<float>(actor.combat.max_hp), 0.0F,
+                                1.0F)
+                        : -1.0F;
             });
         const Actor* player = world.get(world.player);
         out.camera_target = player != nullptr ? player->ground : Vec2{0.0F, 0.0F};

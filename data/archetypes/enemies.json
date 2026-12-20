@@ -1,0 +1,23 @@
+[
+  {
+    "id": "grunt",
+    "hp": 40,
+    "radius": 18,
+    "mass": 1,
+    "move_speed": 0,
+    "cost": 1,
+    "sprite": 3,
+    "light_move": "bucky_light"
+  },
+  {
+    "id": "brute",
+    "hp": 90,
+    "radius": 24,
+    "mass": 2,
+    "move_speed": 0,
+    "hurt": { "x": 20, "z": 20 },
+    "cost": 3,
+    "sprite": 4,
+    "heavy_move": "bucky_heavy"
+  }
+]

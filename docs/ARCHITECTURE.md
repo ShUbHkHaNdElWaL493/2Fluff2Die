@@ -129,7 +129,7 @@ Backend policy: Vulkan on every OS, requested explicitly at device creation (mac
 
 Pipeline rules:
 
-- **Validate data in the build, not only in a playtest.** The `validate_data` test loads every JSON file through the same validator the game uses, so a malformed move record fails CI. At runtime the validator reports errors through the logger with file and field. (The `data` module provides the loader, validator helpers and hot reload; the `data/` folder, the engine wiring and `validate_data` arrive with the first real table.)
+- **Validate data in the build, not only in a playtest.** The `validate_data` test loads every JSON file through the same validator the game uses, so a malformed move record fails CI. At runtime the validator reports errors through the logger with file and field. (The `data` module provides the loader, validator helpers and hot reload. The JSON lives in `data/<table>/*.json` (today `data/moves`); the game reads it from the config key `data.root`, which defaults to the source tree's `data/` through the `F2D_DATA_DIR` compile definition, and the `validate_data` test loads the shipped files through the same `Catalog`. Staging `data/` next to the binary and hot-reload wiring arrive with packaging.)
 - **Hot reload in dev:** watch the data and shader folders and reload frame data, waves and shaders without restarting.
 - **Debug preset** enables AddressSanitizer and UBSan; **release preset** enables LTO.
 - Saves (and release-build logs) go to the per-user folder from `SDL_GetPrefPath`; dev builds log to `./log`.
@@ -265,6 +265,8 @@ Implementation notes (conceptual):
   [Release lock, award drops, advance cursor]
 ```
 
+**As built (`sim/director`):** the Director keeps one cursor through the encounters and only the next one can be armed, so a `TriggerFired` event for a later encounter waits until the cursor reaches it. A `timer` trigger counts ticks since the encounter became the next one. While an encounter runs, the Director narrows `world.bounds` to the lock window (physics then keeps everyone inside) and sets `gates_closed` and `camera_lock` for the game to draw; the clear restores the arena bounds. Archetypes and arenas are JSON tables (`data/archetypes`, `data/arenas`).
+
 **Environmental triggers** (knock over a trash can, shatter a window, step on a vent) emit a TriggerFired event to the Director. Each trigger has three states — Armed, Fired, Spent — and lives in room-local state only; nothing about it is persisted.
 
 ---
@@ -336,7 +338,7 @@ Additional rules: an input buffer of roughly 6 frames, and cancel windows that a
    -> assign hit-stop, emit meter / VFX / audio events
 ```
 
-**Hit-stop:** each entity has a frozen-frame counter. While above zero, that entity’s move frame counter, animation and velocity pause — but the simulation and input buffering keep running. Duration comes from move data and may differ for attacker and defender; scale it up for finishers and last hits of a combo. Hit-stop must **not consume active frames**. Reserve *global* hit-stop for Rage activation and boss phase breaks.
+**Hit-stop:** each entity has a frozen-frame counter. While above zero, that entity’s move frame counter, animation and velocity pause — but the simulation and input buffering keep running. Duration comes from move data and may differ for attacker and defender; scale it up for finishers and last hits of a combo. Hit-stop must **not consume active frames**. The fighter FSM sets the actor's `frozen` flag while its hit-stop counter runs; ground and altitude physics skip frozen actors (their velocity and jump timeline are kept), but frozen actors still take part in push-out. Reserve *global* hit-stop for Rage activation and boss phase breaks.
 
 **Hyper-armor:** frame ranges during which the attacker cannot be interrupted into hitstun. Rules: it absorbs up to N hits or X damage (the armor budget) before breaking; incoming damage is reduced, not erased; grabs and unblockables ignore it; it flashes visibly; absorbed hits feed the Brawling meter and its rally. Armor and invulnerability are **separate flags** — never conflate them.
 
