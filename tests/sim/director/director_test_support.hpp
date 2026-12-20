@@ -8,7 +8,8 @@ namespace f2d_test
 {
     using namespace ns_2f2d;
 
-    inline WaveDef makeWave(int budget, std::vector<ArchetypeId> kinds, std::vector<int> points, int breather = 0)
+    inline WaveDef makeWave(int budget, const std::vector<ArchetypeId>& kinds, const std::vector<int>& points,
+                            int breather = 0)
     {
         WaveDef wave;
         wave.budget = budget;
@@ -18,7 +19,7 @@ namespace f2d_test
             entry.archetype.id = id;
             wave.entries.push_back(entry);
         }
-        wave.spawn_points = std::move(points);
+        wave.spawn_points = points;
         wave.breather = breather;
         return wave;
     }

@@ -11,7 +11,7 @@ namespace
 {
     template <typename Def, typename Parse> struct Parsed
     {
-            std::optional<Def> def;
+            Def def;
             DataErrors errors;
     };
 
@@ -19,7 +19,7 @@ namespace
     {
         Parsed<RoomTypeDef, void> result;
         RecordReader reader(json, "types.json", "/0", result.errors);
-        result.def = parseRoomType(reader);
+        result.def = parseRoomType(reader).value_or(RoomTypeDef{});
         return result;
     }
 
@@ -27,7 +27,7 @@ namespace
     {
         Parsed<DistrictDef, void> result;
         RecordReader reader(json, "districts.json", "/0", result.errors);
-        result.def = parseDistrict(reader);
+        result.def = parseDistrict(reader).value_or(DistrictDef{});
         return result;
     }
 
@@ -58,10 +58,10 @@ TEST(RoomTypeTableTest, ParsesEveryMode)
     {
         const auto parsed = parseType({{"mode", name}, {"weight", 4}, {"max_per_layer", 2}, {"reward", "heal"}});
         ASSERT_TRUE(parsed.errors.empty()) << name;
-        EXPECT_EQ(parsed.def->mode, mode);
-        EXPECT_EQ(parsed.def->weight, 4);
-        EXPECT_EQ(parsed.def->max_per_layer, 2);
-        EXPECT_EQ(parsed.def->reward, "heal");
+        EXPECT_EQ(parsed.def.mode, mode);
+        EXPECT_EQ(parsed.def.weight, 4);
+        EXPECT_EQ(parsed.def.max_per_layer, 2);
+        EXPECT_EQ(parsed.def.reward, "heal");
     }
 }
 
@@ -69,9 +69,9 @@ TEST(RoomTypeTableTest, OptionalFieldsHaveDefaultsAndBadValuesAreErrors)
 {
     const auto parsed = parseType({{"mode", "roost"}, {"weight", 0}});
     ASSERT_TRUE(parsed.errors.empty());
-    EXPECT_EQ(parsed.def->max_per_layer, 3);
-    EXPECT_TRUE(parsed.def->reward.empty());
-    EXPECT_EQ(parsed.def->neckbands, 0);
+    EXPECT_EQ(parsed.def.max_per_layer, 3);
+    EXPECT_TRUE(parsed.def.reward.empty());
+    EXPECT_EQ(parsed.def.neckbands, 0);
 
     EXPECT_TRUE(hasErrorAt(parseType({{"mode", "casino"}, {"weight", 1}}).errors, "/0/mode"));
     EXPECT_TRUE(hasErrorAt(parseType({{"mode", "roost"}, {"weight", -1}}).errors, "/0/weight"));
@@ -84,16 +84,16 @@ TEST(RoomTypeTableTest, NeckbandsAreParsedAndMustNotBeNegative)
 {
     const auto parsed = parseType({{"mode", "duel"}, {"weight", 0}, {"neckbands", 3}});
     ASSERT_TRUE(parsed.errors.empty());
-    EXPECT_EQ(parsed.def->neckbands, 3);
+    EXPECT_EQ(parsed.def.neckbands, 3);
     EXPECT_TRUE(hasErrorAt(parseType({{"mode", "duel"}, {"weight", 0}, {"neckbands", -1}}).errors, "/0/neckbands"));
 }
 
 TEST(DistrictTableTest, ClearBonusDefaultsToZeroAndMustNotBeNegative)
 {
-    EXPECT_EQ(parseDistrictJson(validDistrict()).def->clear_bonus, 0);
+    EXPECT_EQ(parseDistrictJson(validDistrict()).def.clear_bonus, 0);
     nlohmann::json json = validDistrict();
     json["clear_bonus"] = 2;
-    EXPECT_EQ(parseDistrictJson(json).def->clear_bonus, 2);
+    EXPECT_EQ(parseDistrictJson(json).def.clear_bonus, 2);
     json["clear_bonus"] = -1;
     EXPECT_TRUE(hasErrorAt(parseDistrictJson(json).errors, "/0/clear_bonus"));
 }
@@ -102,12 +102,12 @@ TEST(DistrictTableTest, ParsesAValidDistrict)
 {
     const auto parsed = parseDistrictJson(validDistrict());
     ASSERT_TRUE(parsed.errors.empty());
-    EXPECT_EQ(parsed.def->layers_min, 4);
-    EXPECT_EQ(parsed.def->layers_max, 5);
-    EXPECT_EQ(parsed.def->width_min, 1);
-    EXPECT_EQ(parsed.def->width_max, 3);
-    ASSERT_EQ(parsed.def->arenas.size(), 2U);
-    EXPECT_EQ(parsed.def->arenas[1].name, "yard");
+    EXPECT_EQ(parsed.def.layers_min, 4);
+    EXPECT_EQ(parsed.def.layers_max, 5);
+    EXPECT_EQ(parsed.def.width_min, 1);
+    EXPECT_EQ(parsed.def.width_max, 3);
+    ASSERT_EQ(parsed.def.arenas.size(), 2U);
+    EXPECT_EQ(parsed.def.arenas[1].name, "yard");
 }
 
 TEST(DistrictTableTest, RangesAreChecked)

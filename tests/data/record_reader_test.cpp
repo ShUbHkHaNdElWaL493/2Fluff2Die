@@ -140,12 +140,16 @@ TEST(RecordReaderTest, NestedObjectsReportDeepPaths)
     const auto json = parse(R"({"hitbox":{"w":10,"h":-1}})");
     DataErrors errors;
     RecordReader reader(json, "moves.json", "/0", errors);
-    auto hitbox = reader.object("hitbox");
-    ASSERT_TRUE(hitbox.has_value());
-    EXPECT_EQ(hitbox->path(), "/0/hitbox");
-    hitbox->integer("w", 0, 100);
-    hitbox->integer("h", 0, 100);
-    hitbox->finish();
+    auto hitbox_opt = reader.object("hitbox");
+    if (!hitbox_opt.has_value())
+    {
+        FAIL() << "the nested reader is missing";
+    }
+    RecordReader& hitbox = *hitbox_opt;
+    EXPECT_EQ(hitbox.path(), "/0/hitbox");
+    hitbox.integer("w", 0, 100);
+    hitbox.integer("h", 0, 100);
+    hitbox.finish();
     ASSERT_EQ(errors.size(), 1U);
     EXPECT_EQ(errors.items()[0].field, "/0/hitbox/h");
 }

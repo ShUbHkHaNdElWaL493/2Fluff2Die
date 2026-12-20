@@ -49,7 +49,7 @@ namespace ns_2f2d
             }
             for (const std::string& name : names)
             {
-                HeightBand band;
+                HeightBand band = HeightBand::GROUND;
                 if (name == "ground")
                     band = HeightBand::GROUND;
                 else if (name == "low_air")

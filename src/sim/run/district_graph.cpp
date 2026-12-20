@@ -52,7 +52,7 @@ namespace ns_2f2d
         void buildEdges(DistrictGraph& graph, int layer, Pcg32& rng)
         {
             const int from = graph.widths[static_cast<std::size_t>(layer)];
-            const int to = graph.widths[static_cast<std::size_t>(layer + 1)];
+            const int to = graph.widths[static_cast<std::size_t>(layer) + 1];
             for (int i = 0; i < from; ++i)
             {
                 const int target = std::min(to - 1, i * to / from);
@@ -191,7 +191,7 @@ namespace ns_2f2d
                     out.push_back({Rule::LAYER_LIMIT, layer, slot});
                 if (def->mode == RoomMode::MARKET && layer < last)
                 {
-                    for (int s = 0; s < graph.widths[static_cast<std::size_t>(layer + 1)]; ++s)
+                    for (int s = 0; s < graph.widths[static_cast<std::size_t>(layer) + 1]; ++s)
                     {
                         if ((n.edges & (1U << static_cast<unsigned>(s))) == 0) continue;
                         const RoomTypeDef* next = types.get(graph.at(layer + 1, s).type);

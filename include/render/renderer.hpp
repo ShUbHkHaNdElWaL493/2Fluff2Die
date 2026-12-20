@@ -130,7 +130,7 @@ namespace ns_2f2d
 
             Renderer() = default;
             bool init(SDL_Window* window, int offscreen_width, int offscreen_height, const RenderSettings& settings);
-            bool createPipeline(unsigned int target_format);
+            bool createPipeline(unsigned int format);
             bool uploadIndexBuffer();
             void logGpuInfo();
             SDL_GPURenderPass* beginRenderPass();

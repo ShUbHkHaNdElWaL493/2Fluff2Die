@@ -112,9 +112,9 @@ namespace
     {
         const float first = arena.bounds_min.x + 300.0F;
         const float last = arena.bounds_max.x - 250.0F;
-        int i = 0;
-        for (float x = first; x <= last; x += 380.0F, ++i)
+        for (int i = 0; first + 380.0F * static_cast<float>(i) <= last; ++i)
         {
+            const float x = first + 380.0F * static_cast<float>(i);
             Actor pillar;
             pillar.sprite = SPRITE_PILLAR;
             pillar.ground = {x, (i % 2 == 0 ? -1.0F : 1.0F) * 150.0F};
@@ -361,14 +361,14 @@ int main(int argc, char** argv)
     const char* const source_names[] = {"main file", "backup", "new profile"};
     LOG_INFO("Profile: " << profile.neckbands << " Neckbands (" << source_names[static_cast<int>(loaded_profile.source)]
                          << ")");
-    const auto beginProfileRun = [&]() -> std::uint64_t
+    const auto begin_profile_run = [&]() -> std::uint64_t
     {
         const std::uint64_t run_id = beginRun(profile);
         saveProfile(save_file, profile);
         return run_id;
     };
 
-    startRun(world, run, run_tables, district, run_seed, beginProfileRun(), bucky_proto, run_settings);
+    startRun(world, run, run_tables, district, run_seed, begin_profile_run(), bucky_proto, run_settings);
     const PhysicsSettings physics;
     const CombatSettings combat;
     const DirectorSettings director_settings;
@@ -471,7 +471,7 @@ int main(int argc, char** argv)
                     }
                 }
                 ++run_seed;
-                startRun(world, run, run_tables, district, run_seed, beginProfileRun(), bucky_proto, run_settings);
+                startRun(world, run, run_tables, district, run_seed, begin_profile_run(), bucky_proto, run_settings);
                 logged_phase = RoomPhase::ENDED;
                 logged_scraps = 0;
             }

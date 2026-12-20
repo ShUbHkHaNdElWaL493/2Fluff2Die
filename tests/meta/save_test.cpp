@@ -261,7 +261,7 @@ TEST(SaveTest, MigrationsRunInOrderAndKeepTheData)
     std::vector<std::string> order;
     const std::vector<Migration> migrations = {{0, [&](nlohmann::json& profile)
                                                 {
-                                                    order.push_back("0->1");
+                                                    order.emplace_back("0->1");
                                                     profile["neckbands"] = profile["bands"];
                                                     profile.erase("bands");
                                                     return true;

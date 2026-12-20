@@ -10,7 +10,7 @@ namespace
 {
     struct Parsed
     {
-            std::optional<ArchetypeDef> def;
+            ArchetypeDef def;
             DataErrors errors;
     };
 
@@ -18,7 +18,7 @@ namespace
     {
         Parsed result;
         RecordReader reader(json, "enemies.json", "/0", result.errors);
-        result.def = parseArchetype(reader);
+        result.def = parseArchetype(reader).value_or(ArchetypeDef{});
         return result;
     }
 
@@ -44,7 +44,7 @@ TEST(ArchetypeTableTest, ParsesAValidRecord)
 {
     const Parsed parsed = parseJson(valid());
     ASSERT_TRUE(parsed.errors.empty());
-    const ArchetypeDef& def = *parsed.def;
+    const ArchetypeDef& def = parsed.def;
     EXPECT_EQ(def.hp, 40);
     EXPECT_FLOAT_EQ(def.radius, 18.0F);
     EXPECT_FLOAT_EQ(def.mass, 2.0F);
@@ -66,9 +66,9 @@ TEST(ArchetypeTableTest, OptionalFieldsHaveDefaults)
     json.erase("light_move");
     const Parsed parsed = parseJson(json);
     ASSERT_TRUE(parsed.errors.empty());
-    EXPECT_FLOAT_EQ(parsed.def->mass, 1.0F);
-    EXPECT_FLOAT_EQ(parsed.def->move_speed, 0.0F);
-    EXPECT_TRUE(parsed.def->light_move.name.empty());
+    EXPECT_FLOAT_EQ(parsed.def.mass, 1.0F);
+    EXPECT_FLOAT_EQ(parsed.def.move_speed, 0.0F);
+    EXPECT_TRUE(parsed.def.light_move.name.empty());
 }
 
 TEST(ArchetypeTableTest, RangesAreChecked)
@@ -96,7 +96,7 @@ TEST(ArchetypeTableTest, UnknownKeysAreErrors)
 
 TEST(ArchetypeTableTest, MakeEnemyBuildsAFreshFighter)
 {
-    ArchetypeDef def = *parseJson(valid()).def;
+    ArchetypeDef def = parseJson(valid()).def;
     def.light_move.id = MoveId{3};
     const Actor enemy = makeEnemy(def, {50.0F, -20.0F});
     EXPECT_EQ(enemy.team, Team::ENEMY);

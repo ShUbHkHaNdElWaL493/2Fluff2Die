@@ -128,7 +128,7 @@ namespace ns_2f2d
         }
         logGpuInfo();
 
-        SDL_GPUTextureFormat target_format = OFFSCREEN_FORMAT;
+        SDL_GPUTextureFormat chosen_format = OFFSCREEN_FORMAT;
         if (sdl_window != nullptr)
         {
             if (!SDL_ClaimWindowForGPUDevice(device, sdl_window))
@@ -156,7 +156,7 @@ namespace ns_2f2d
             }
             LOG_INFO("Present mode: " << presentModeName(present_mode));
 
-            target_format = SDL_GetGPUSwapchainTextureFormat(device, sdl_window);
+            chosen_format = SDL_GetGPUSwapchainTextureFormat(device, sdl_window);
             int pixel_width = 0;
             int pixel_height = 0;
             SDL_GetWindowSizeInPixels(sdl_window, &pixel_width, &pixel_height);
@@ -184,7 +184,7 @@ namespace ns_2f2d
             target_height = offscreen_height;
         }
 
-        this->target_format = static_cast<unsigned int>(target_format);
+        this->target_format = static_cast<unsigned int>(chosen_format);
         if (!createPipeline(this->target_format))
         {
             return false;
@@ -227,7 +227,7 @@ namespace ns_2f2d
         return uploadIndexBuffer();
     }
 
-    bool Renderer::createPipeline(unsigned int target_format)
+    bool Renderer::createPipeline(unsigned int format)
     {
         vertex_shader = createShader(device, f2d_shaders::SPRITE_VERT_SPV, f2d_shaders::SPRITE_VERT_SPV_SIZE,
                                      SDL_GPU_SHADERSTAGE_VERTEX, 0, 1);
@@ -256,7 +256,7 @@ namespace ns_2f2d
         attributes[2].offset = offsetof(SpriteVertex, r);
 
         SDL_GPUColorTargetDescription color_target = {};
-        color_target.format = static_cast<SDL_GPUTextureFormat>(target_format);
+        color_target.format = static_cast<SDL_GPUTextureFormat>(format);
         color_target.blend_state.enable_blend = true;
         color_target.blend_state.src_color_blendfactor = SDL_GPU_BLENDFACTOR_SRC_ALPHA;
         color_target.blend_state.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;

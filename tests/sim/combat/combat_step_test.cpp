@@ -18,7 +18,7 @@ TEST(CombatStepTest, AJabLandsOnTheExpectedTickAndHitStopStretchesTheRecovery)
     {
         rig.at(attacker).intent.light_attack = tick == 1;
         rig.step();
-        if (rig.world.events.hits.size() > 0 && hit_tick == 0) hit_tick = tick;
+        if (!rig.world.events.hits.empty() && hit_tick == 0) hit_tick = tick;
         hits_total += static_cast<int>(rig.world.events.hits.size());
         if (end_tick == 0 && tick > 1 && rig.at(attacker).combat.state == FighterState::LOCOMOTION) end_tick = tick;
         if (tick == 6)

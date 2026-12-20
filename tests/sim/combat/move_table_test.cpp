@@ -22,7 +22,7 @@ namespace
 
     struct Parsed
     {
-            std::optional<MoveDef> move;
+            MoveDef move;
             DataErrors errors;
     };
 
@@ -30,7 +30,7 @@ namespace
     {
         Parsed result;
         RecordReader reader(json, "moves.json", "/0", result.errors);
-        result.move = parseMove(reader);
+        result.move = parseMove(reader).value_or(MoveDef{});
         return result;
     }
 
@@ -53,8 +53,7 @@ TEST(MoveTableTest, ParsesAValidMove)
 {
     const Parsed parsed = parseJson(valid());
     ASSERT_TRUE(parsed.errors.empty());
-    ASSERT_TRUE(parsed.move.has_value());
-    const MoveDef& move = *parsed.move;
+    const MoveDef& move = parsed.move;
     EXPECT_EQ(move.startup, 4);
     EXPECT_EQ(move.active, 3);
     EXPECT_EQ(move.recovery, 9);
@@ -86,16 +85,16 @@ TEST(MoveTableTest, ArmorInvulnAndOptionalFieldsDefaultToAbsent)
     json.erase("hitstop_defender");
     const Parsed parsed = parseJson(json);
     ASSERT_TRUE(parsed.errors.empty());
-    EXPECT_FALSE(parsed.move->has_armor);
-    EXPECT_FALSE(parsed.move->has_invuln);
-    EXPECT_EQ(parsed.move->hitstop_attacker, 0);
-    EXPECT_EQ(parsed.move->hitstop_defender, 0);
-    EXPECT_FLOAT_EQ(parsed.move->knockback.x, 0.0F);
+    EXPECT_FALSE(parsed.move.has_armor);
+    EXPECT_FALSE(parsed.move.has_invuln);
+    EXPECT_EQ(parsed.move.hitstop_attacker, 0);
+    EXPECT_EQ(parsed.move.hitstop_defender, 0);
+    EXPECT_FLOAT_EQ(parsed.move.knockback.x, 0.0F);
 }
 
 TEST(MoveTableTest, FrameQueriesHoldAtTheEdges)
 {
-    const MoveDef move = *parseJson(valid()).move;
+    const MoveDef move = parseJson(valid()).move;
     EXPECT_EQ(move.activeFrames().first, 4);
     EXPECT_EQ(move.activeFrames().last, 6);
     EXPECT_FALSE(move.armoredAt(1));

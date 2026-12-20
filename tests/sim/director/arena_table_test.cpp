@@ -24,7 +24,7 @@ namespace
 
     struct Parsed
     {
-            std::optional<ArenaDef> arena;
+            ArenaDef arena;
             DataErrors errors;
     };
 
@@ -32,7 +32,7 @@ namespace
     {
         Parsed result;
         RecordReader reader(json, "alley.json", "/0", result.errors);
-        result.arena = parseArena(reader);
+        result.arena = parseArena(reader).value_or(ArenaDef{});
         return result;
     }
 
@@ -55,7 +55,7 @@ TEST(ArenaTableTest, ParsesAValidArena)
 {
     const Parsed parsed = parseJson(valid());
     ASSERT_TRUE(parsed.errors.empty());
-    const ArenaDef& arena = *parsed.arena;
+    const ArenaDef& arena = parsed.arena;
     EXPECT_FLOAT_EQ(arena.bounds_min.x, -1000.0F);
     EXPECT_FLOAT_EQ(arena.bounds_max.y, 200.0F);
     EXPECT_FLOAT_EQ(arena.player_start.x, -900.0F);
@@ -89,10 +89,10 @@ TEST(ArenaTableTest, ParsesEveryTriggerType)
     json["encounters"][1]["trigger"] = {{"type", "event"}, {"id", 9}};
     const Parsed parsed = parseJson(json);
     ASSERT_TRUE(parsed.errors.empty());
-    EXPECT_EQ(parsed.arena->encounters[0].trigger.type, TriggerType::ENEMIES_LEFT);
-    EXPECT_EQ(parsed.arena->encounters[0].trigger.value, 2);
-    EXPECT_EQ(parsed.arena->encounters[1].trigger.type, TriggerType::EVENT);
-    EXPECT_EQ(parsed.arena->encounters[1].trigger.value, 9);
+    EXPECT_EQ(parsed.arena.encounters[0].trigger.type, TriggerType::ENEMIES_LEFT);
+    EXPECT_EQ(parsed.arena.encounters[0].trigger.value, 2);
+    EXPECT_EQ(parsed.arena.encounters[1].trigger.type, TriggerType::EVENT);
+    EXPECT_EQ(parsed.arena.encounters[1].trigger.value, 9);
 }
 
 TEST(ArenaTableTest, BoundsPlayerStartAndSpawnPointsMustBeInside)

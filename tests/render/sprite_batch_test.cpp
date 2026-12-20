@@ -2,7 +2,6 @@
 
 #include "render/sprite_batch.hpp"
 
-using ns_2f2d::BatchRange;
 using ns_2f2d::SpriteBatch;
 using ns_2f2d::SpriteDraw;
 using ns_2f2d::SpriteVertex;

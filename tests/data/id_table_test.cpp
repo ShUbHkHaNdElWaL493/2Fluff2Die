@@ -5,7 +5,6 @@
 
 using f2d_test::FruitTag;
 using ns_2f2d::DataErrors;
-using ns_2f2d::DataLocation;
 using ns_2f2d::Id;
 using ns_2f2d::IdTable;
 using ns_2f2d::Ref;

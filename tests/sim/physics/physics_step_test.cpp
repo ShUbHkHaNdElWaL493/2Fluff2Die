@@ -8,7 +8,6 @@
 
 using ns_2f2d::Actor;
 using ns_2f2d::ActorHandle;
-using ns_2f2d::HeightBand;
 using ns_2f2d::PhysicsSettings;
 using ns_2f2d::RenderSnapshot;
 using ns_2f2d::SnapshotBuffer;
