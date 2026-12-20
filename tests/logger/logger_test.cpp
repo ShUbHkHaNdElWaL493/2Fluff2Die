@@ -17,6 +17,13 @@ namespace
         std::ifstream in(path);
         return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
     }
+
+    // Cleanup must never throw: a leftover temp file is not a test failure
+    void removeAllQuietly(const std::filesystem::path& path)
+    {
+        std::error_code ec;
+        std::filesystem::remove_all(path, ec);
+    }
 } // namespace
 
 TEST_CASE("logLevelFromStr parses names case-insensitively")
@@ -47,7 +54,7 @@ TEST_CASE("level filtering")
 TEST_CASE("file logging writes escaped JSON Lines")
 {
     const auto dir = std::filesystem::temp_directory_path() / "f2d_logger_test";
-    std::filesystem::remove_all(dir);
+    removeAllQuietly(dir);
 
     Logger& logger = Logger::get();
     REQUIRE(logger.init(LogLevel::Debug, true, dir));
@@ -62,15 +69,18 @@ TEST_CASE("file logging writes escaped JSON Lines")
     CHECK(text.find(R"("file":"logger_test.cpp")") != std::string::npos);
     CHECK(text.find(R"(quote \" backslash \\ newline\n tab\t done)") != std::string::npos);
 
-    // Every line is one JSON object
-    std::ifstream in(path);
-    for (std::string line; std::getline(in, line);)
+    // Every line is one JSON object. The stream is scoped so the file is closed before
+    // the cleanup: Windows cannot delete a file that is still open.
     {
-        CHECK(line.front() == '{');
-        CHECK(line.back() == '}');
+        std::ifstream in(path);
+        for (std::string line; std::getline(in, line);)
+        {
+            CHECK(line.front() == '{');
+            CHECK(line.back() == '}');
+        }
     }
 
-    std::filesystem::remove_all(dir);
+    removeAllQuietly(dir);
 }
 
 TEST_CASE("unusable log directory falls back to console")
@@ -85,5 +95,5 @@ TEST_CASE("unusable log directory falls back to console")
     LOG_INFO("still works on the console");
     logger.shutdown();
 
-    std::filesystem::remove(blocker);
+    removeAllQuietly(blocker);
 }
