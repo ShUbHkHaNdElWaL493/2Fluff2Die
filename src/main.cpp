@@ -7,6 +7,7 @@
 #include "core/math.hpp"
 #include "debug_ui/debug_ui.hpp"
 #include "logger/logger.hpp"
+#include "platform/gpu_env.hpp"
 #include "platform/platform.hpp"
 #include "render/renderer.hpp"
 
@@ -70,6 +71,9 @@ int main(int argc, char** argv)
     Config config;
     config.loadFile("config.ini"); // optional
     config.applyArgs(argc, argv);
+
+    // Must run before SDL and Vulkan start: see platform/gpu_env.hpp
+    applyNvidiaOffload(config.getBool("render.nvidia_offload", true));
 
     auto platform = Platform::create(PlatformSettings::fromConfig(config));
     if (!platform)

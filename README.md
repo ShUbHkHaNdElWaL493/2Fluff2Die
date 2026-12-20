@@ -24,7 +24,7 @@ sudo apt install build-essential cmake ninja-build git pkg-config \
 
 **macOS:** Xcode Command Line Tools, then `brew install cmake ninja shaderc`. The renderer uses Vulkan on every OS, so macOS needs MoltenVK, which is not set up yet.
 
-The renderer needs a Vulkan driver. The log shows which GPU was picked (`GPU: backend=vulkan device=...`); a `llvmpipe`/`lavapipe` device means software rendering and a warning is logged. On a hybrid Intel + NVIDIA laptop (PRIME on-demand) NVIDIA's driver cannot present to a desktop that runs on the Intel GPU: start the game with `__NV_PRIME_RENDER_OFFLOAD=1 __VK_LAYER_NV_optimus=NVIDIA_only`, or pick the Intel driver with `VK_DRIVER_FILES=/usr/share/vulkan/icd.d/intel_icd.json`.
+The renderer needs a Vulkan driver. The log shows which GPU was picked (`GPU: backend=vulkan device=...`); a `llvmpipe`/`lavapipe` device means software rendering and a warning is logged. On Linux machines with an NVIDIA driver the game completes NVIDIA's render offload setup itself at startup (`__NV_PRIME_RENDER_OFFLOAD=1` and `__VK_LAYER_NV_optimus=NVIDIA_only`, only for variables you have not set). Exporting `__NV_PRIME_RENDER_OFFLOAD=1` alone, as many guides suggest for OpenGL, crashes NVIDIA's Vulkan driver, which is why the game adds the missing half. Set `render.nvidia_offload=false` (config or `--render.nvidia_offload=false`) to turn this off, or pick another driver with `VK_DRIVER_FILES=/usr/share/vulkan/icd.d/intel_icd.json`.
 
 CMake 3.24 or newer is required.
 

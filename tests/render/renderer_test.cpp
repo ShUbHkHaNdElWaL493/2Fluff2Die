@@ -1,12 +1,16 @@
 #include <gtest/gtest.h>
 
+#include <cstdlib>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
 #include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_init.h>
 
+#include "platform/gpu_env.hpp"
+#include "platform/platform.hpp"
 #include "render/camera.hpp"
 #include "render/image.hpp"
 #include "render/renderer.hpp"
@@ -16,6 +20,8 @@ using ns_2f2d::Camera2D;
 using ns_2f2d::Image;
 using ns_2f2d::INVALID_TEXTURE;
 using ns_2f2d::makeCheckerImage;
+using ns_2f2d::Platform;
+using ns_2f2d::PlatformSettings;
 using ns_2f2d::Renderer;
 using ns_2f2d::RenderSettings;
 using ns_2f2d::Rgba8;
@@ -274,9 +280,123 @@ TEST(RendererCreationTest, InvalidArgumentsGiveNullptr)
     EXPECT_EQ(Renderer::createOffscreen(10, -5, RenderSettings{}), nullptr);
 }
 
-// The window swapchain path is covered by the CI smoke run (--window.video_driver=offscreen on lavapipe):
-// NVIDIA's driver crashes when asked to present to SDL's fake "offscreen" window, so a unit test cannot
-// open one on every developer machine.
+namespace
+{
+    // Sets an environment variable for one scope and puts the old value back
+    class ScopedEnv
+    {
+        public:
+
+            ScopedEnv(const char* env_name, const char* value) : name(env_name)
+            {
+                const char* old = std::getenv(env_name);
+                if (old != nullptr)
+                {
+                    previous = old;
+                }
+                set(value);
+            }
+
+            ~ScopedEnv()
+            {
+                set(previous.has_value() ? previous->c_str() : nullptr);
+            }
+
+            ScopedEnv(const ScopedEnv&) = delete;
+            ScopedEnv& operator=(const ScopedEnv&) = delete;
+
+        private:
+
+            void set(const char* value) const
+            {
+#ifdef _WIN32
+                _putenv_s(name.c_str(), value != nullptr ? value : "");
+#else
+                if (value != nullptr)
+                {
+                    setenv(name.c_str(), value, 1);
+                }
+                else
+                {
+                    unsetenv(name.c_str());
+                }
+#endif
+            }
+
+            std::string name;
+            std::optional<std::string> previous;
+    };
+
+    // One frame to a window's swapchain: begin, an empty batch, end
+    void drawOneWindowFrame(Renderer& renderer)
+    {
+        ASSERT_TRUE(renderer.beginFrame(CLEAR));
+        EXPECT_GT(renderer.targetSize().width, 0);
+        EXPECT_GT(renderer.targetSize().height, 0);
+        SpriteBatch batch;
+        Camera2D camera;
+        camera.setViewport(renderer.targetSize().width, renderer.targetSize().height);
+        renderer.drawSprites(camera, batch);
+        renderer.endFrame();
+        EXPECT_TRUE(renderer.readPixels().empty()); // read-back is for off-screen renderers only
+    }
+} // namespace
+
+// The window swapchain path, once on the CPU and once on the real GPU. They are separate because NVIDIA's
+// driver crashes when asked to present to SDL's fake "offscreen" window, which is all a headless machine has.
+
+TEST(RendererWindowTest, DrawsAFrameToAWindowOnTheCpuDriver)
+{
+    // Lavapipe (software Vulkan) copes with the headless "offscreen" window on every machine that has it
+    const ScopedEnv only_lavapipe("VK_LOADER_DRIVERS_SELECT", "*lvp*");
+
+    PlatformSettings settings;
+    settings.video_driver = "offscreen";
+    settings.width = WIDTH;
+    settings.height = HEIGHT;
+    const std::unique_ptr<Platform> platform = Platform::create(settings);
+    if (!platform)
+    {
+        GTEST_SKIP() << "No offscreen window available";
+    }
+    const std::unique_ptr<Renderer> renderer = Renderer::create(platform->window(), RenderSettings{});
+    if (!renderer)
+    {
+        GTEST_SKIP() << "Lavapipe (the CPU Vulkan driver) is not installed";
+    }
+
+    EXPECT_FALSE(renderer->isOffscreen());
+    EXPECT_TRUE(renderer->gpuInfo().software) << "expected lavapipe, got " << renderer->gpuInfo().device;
+    drawOneWindowFrame(*renderer);
+}
+
+TEST(RendererWindowTest, DrawsAFrameToAWindowOnTheRealGpu)
+{
+    // Needs a real display and a real GPU, so it runs on developer machines and skips in headless CI
+    ns_2f2d::applyNvidiaOffload(true);    // hybrid laptops need this before Vulkan starts
+    SDL_ResetHint(SDL_HINT_VIDEO_DRIVER); // an earlier Platform may have forced a headless driver
+
+    PlatformSettings settings;
+    settings.width = WIDTH;
+    settings.height = HEIGHT;
+    const std::unique_ptr<Platform> platform = Platform::create(settings);
+    if (!platform)
+    {
+        GTEST_SKIP() << "No display available";
+    }
+    const std::unique_ptr<Renderer> renderer = Renderer::create(platform->window(), RenderSettings{});
+    if (!renderer)
+    {
+        GTEST_SKIP() << "No Vulkan GPU that can present to this display";
+    }
+    if (renderer->gpuInfo().software)
+    {
+        GTEST_SKIP() << "Only a software GPU is available; the CPU test covers that path";
+    }
+
+    EXPECT_FALSE(renderer->isOffscreen());
+    drawOneWindowFrame(*renderer);
+}
 
 namespace
 {
