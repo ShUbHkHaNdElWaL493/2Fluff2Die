@@ -130,6 +130,10 @@ jobs:
       - name: Check module layering
         run: cmake --build --preset debug --target f2d_check_layers
 
+      # clang-tidy needs the generated shader headers (renderer.cpp includes them); the full build is not needed
+      - name: Generate shader headers
+        run: cmake --build --preset debug --target generated/shaders/sprite_vert_spv.hpp generated/shaders/sprite_frag_spv.hpp
+
       - name: Run clang-tidy
         run: |
           run-clang-tidy-18 -p build/debug -quiet -warnings-as-errors='*' \
